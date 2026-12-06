@@ -4,3 +4,6 @@ entrypoint = "main:app"
 [tool.vercel.fastapi.static]
 cdn = true
 exclude = true
+
+[tool.vercel.scripts]
+build = "npm ci && npm run build"
