@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import traceback
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -156,9 +157,19 @@ async def create_ocr_job(request: Request, body: OcrJobCreate) -> dict[str, Any]
     api_base = _api_base(request)
     try:
         await launch(job, payload, settings, api_base)
-    except SandboxLaunchError as exc:
-        await store.update_progress(job.id, status="failed", error=str(exc))
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        logger.error(
+            "recap_job_launch_failed",
+            job_id=job.id,
+            kind=job.kind,
+            error=error[:400],
+            traceback=traceback.format_exc()[-1200:],
+        )
+        await store.update_progress(job.id, status="failed", error=error[:1000])
+        if isinstance(exc, SandboxLaunchError):
+            raise HTTPException(status_code=502, detail=error) from exc
+        raise HTTPException(status_code=502, detail="Recap job could not be started") from exc
     return {"data": job.model_dump(mode="json")}
 
 
@@ -206,9 +217,19 @@ async def create_render_job(request: Request, body: RenderJobCreate) -> dict[str
     api_base = _api_base(request)
     try:
         await launch(job, payload, settings, api_base, elevenlabs_key=elevenlabs_key)
-    except SandboxLaunchError as exc:
-        await store.update_progress(job.id, status="failed", error=str(exc))
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        logger.error(
+            "recap_job_launch_failed",
+            job_id=job.id,
+            kind=job.kind,
+            error=error[:400],
+            traceback=traceback.format_exc()[-1200:],
+        )
+        await store.update_progress(job.id, status="failed", error=error[:1000])
+        if isinstance(exc, SandboxLaunchError):
+            raise HTTPException(status_code=502, detail=error) from exc
+        raise HTTPException(status_code=502, detail="Recap job could not be started") from exc
     return {"data": job.model_dump(mode="json")}
 
 
