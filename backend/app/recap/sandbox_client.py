@@ -92,13 +92,24 @@ async def launch(
             env={},
         )
     except Exception as exc:  # pragma: no cover - depends on live API
+        logger.error(
+            "recap_sandbox_create_failed",
+            job_id=job.id,
+            error_type=type(exc).__name__,
+            error=str(exc)[:400],
+        )
         raise SandboxLaunchError(f"Sandbox creation failed: {exc}") from exc
     try:
         await box.fs.write_text(WORKER_PATH, worker_src)
         await box.fs.write_text(JOB_PATH, job_document)
         await box.create_command("python3", [WORKER_PATH], env=env)
     except Exception as exc:  # pragma: no cover - depends on live API
-        logger.error("recap_worker_start_failed", job_id=job.id, error_type=type(exc).__name__)
+        logger.error(
+            "recap_worker_start_failed",
+            job_id=job.id,
+            error_type=type(exc).__name__,
+            error=str(exc)[:400],
+        )
         try:
             await box.stop()
         except Exception as stop_exc:  # pragma: no cover - best effort cleanup
