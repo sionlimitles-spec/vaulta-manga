@@ -50,6 +50,34 @@ cd backend
 
 Semua unit test memakai mock. Tidak ada live API request dalam test. Browser test memakai Chromium dan fixture jaringan lokal.
 
+## Nano Recap
+
+Fitur `Nano Recap` mengubah satu chapter menjadi video recap vertikal 1080x1920 dengan narasi suara opsional. Alurnya: pilih chapter, crop panel (buang iklan atau watermark), OCR per panel, ringkas dialog jadi draf naskah bahasa Indonesia lewat Gemini, sunting naskah, lalu render dengan narasi ElevenLabs.
+
+Arsitektur:
+
+- Status job tersimpan di Postgres (Neon via Marketplace) dan dipoll dari frontend.
+- OCR dan render berjalan sebagai job asynchronous di Vercel Sandbox (snapshot berisi ffmpeg dan tesseract), bukan di serverless function.
+- Berkas video final disimpan di Vercel Blob private dan diakses lewat endpoint streaming aplikasi.
+- Kunci API ElevenLabs dimasukkan pengguna (BYOK), disimpan terenkripsi di server, dan tidak pernah ditampilkan lagi.
+- Video dan UI menampilkan disclaimer hak cipta: recap bersifat fan-made dari materi berhak cipta pihak ketiga dan risiko unggah ditanggung pengguna.
+
+Environment variable wajib fitur ini: `GEMINI_API_KEY`, `VAULTA_SECRET_KEY` (enkripsi kunci), `RECAP_WORKER_TOKEN` (auth callback worker), dan `RECAP_SANDBOX_SNAPSHOT`. `DATABASE_URL` serta `BLOB_READ_WRITE_TOKEN` diatur otomatis oleh Marketplace dan Blob store.
+
+Menyiapkan ulang snapshot sandbox (jalankan dari repo root):
+
+```bash
+vercel sandbox run --name recap-tools --timeout 30m --vcpus 2 -- bash -lc "sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-ind fonts-dejavu-core"
+vercel sandbox snapshot recap-tools --stop --expiration 30d
+printf '<snapshot-id>' | vercel env add RECAP_SANDBOX_SNAPSHOT --environment production
+```
+
+Migrasi skema recap dijalankan dari lingkungan Linux (CI atau sandbox):
+
+```bash
+python backend/scripts/migrate.py "$DATABASE_URL_UNPOOLED"
+```
+
 ## Deployment Vercel
 
 Produksi: <https://vaulta-sigma.vercel.app>

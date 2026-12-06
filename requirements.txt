@@ -8,3 +8,7 @@ nyora==2.1.4
 beautifulsoup4>=4.12,<5
 PyYAML>=6,<7
 structlog>=24,<26
+cryptography>=43,<47
+psycopg[binary]>=3.2,<4
+psycopg-pool>=3.2,<4
+vercel-sandbox>=0.4,<1

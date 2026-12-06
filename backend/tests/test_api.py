@@ -193,6 +193,15 @@ async def test_openapi_and_documentation_endpoints(
         "/sources/{id}/manga/{manga_id}",
         "/sources/{id}/chapters/{chapter_id}/pages",
         "/sources/{id}/chapters/{chapter_id}/pages/{index}/image",
+        "/recap/status",
+        "/recap/tts-key",
+        "/recap/voices",
+        "/recap/ocr-jobs",
+        "/recap/render-jobs",
+        "/recap/jobs",
+        "/recap/jobs/{job_id}",
+        "/recap/jobs/{job_id}/progress",
+        "/recap/jobs/{job_id}/video",
     }
     assert (await api.get("/docs")).status_code == 200
     assert (await api.get("/redoc")).status_code == 200

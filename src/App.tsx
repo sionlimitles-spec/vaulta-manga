@@ -6,6 +6,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { ReaderPage } from './pages/ReaderPage'
 import { SearchPage } from './pages/SearchPage'
 import { SourcesPage } from './pages/SourcesPage'
+import { RecapPage } from './pages/RecapPage'
 
 export default function App() {
   return (
@@ -16,6 +17,7 @@ export default function App() {
             <Route index element={<SearchPage />} />
             <Route path="search" element={<SearchPage />} />
             <Route path="sources" element={<SourcesPage />} />
+            <Route path="recap" element={<RecapPage />} />
             <Route path="manga/:source/:mangaId" element={<MangaDetailPage />} />
             <Route path="read/:source/:chapterId" element={<ReaderPage />} />
             <Route path="*" element={<NotFoundPage />} />

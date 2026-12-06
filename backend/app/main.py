@@ -15,6 +15,8 @@ from app.api.errors import problem_response, register_error_handlers
 from app.api.routes.sources import router as sources_router
 from app.config import Settings, get_settings
 from app.logging import configure_logging, fallback_context, get_logger, request_id_context
+from app.recap.routes import router as recap_router
+from app.recap.store import InMemoryRecapStore, PostgresRecapStore
 from app.sources.adapters.consumet import ConsumetAdapter
 from app.sources.adapters.komiku import KomikuAdapter
 from app.sources.adapters.mangadex import MangaDexAdapter
@@ -95,10 +97,18 @@ def create_app(
         app.state.registry = registry
         app.state.http_client = client
         app.state.service = SourceService(registry, ResponseCache(redis), config)
+        if config.recap_database_url:
+            recap_store: InMemoryRecapStore | PostgresRecapStore = PostgresRecapStore(
+                config.recap_database_url
+            )
+        else:
+            recap_store = InMemoryRecapStore()
+        app.state.recap_store = recap_store
         try:
             yield
         finally:
             await registry.close()
+            await recap_store.close()
             if owns_http:
                 await client.aclose()
             if redis_client is None:
@@ -167,6 +177,7 @@ def create_app(
     app.state.settings = config
     register_error_handlers(app)
     app.include_router(sources_router)
+    app.include_router(recap_router)
     return app
 
 

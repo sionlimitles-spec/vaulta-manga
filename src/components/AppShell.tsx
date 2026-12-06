@@ -1,5 +1,6 @@
 import { BookOpen } from '@phosphor-icons/react/dist/csr/BookOpen'
 import { Compass } from '@phosphor-icons/react/dist/csr/Compass'
+import { FilmSlate } from '@phosphor-icons/react/dist/csr/FilmSlate'
 import { Moon } from '@phosphor-icons/react/dist/csr/Moon'
 import { Sun } from '@phosphor-icons/react/dist/csr/Sun'
 import { useEffect, useState } from 'react'
@@ -53,6 +54,7 @@ export function AppShell() {
             <NavLink to="/" end>
               Cari
             </NavLink>
+            <NavLink to="/recap">Recap</NavLink>
             <NavLink to="/sources">Sumber</NavLink>
           </nav>
 
@@ -94,6 +96,10 @@ export function AppShell() {
         <NavLink to="/" end>
           <Compass size={21} aria-hidden="true" />
           <span>Cari</span>
+        </NavLink>
+        <NavLink to="/recap">
+          <FilmSlate size={21} aria-hidden="true" />
+          <span>Recap</span>
         </NavLink>
         <NavLink to="/sources">
           <BookOpen size={21} aria-hidden="true" />

@@ -420,6 +420,23 @@ Gunakan external services yang dapat diakses melalui HTTPS atau TLS:
 
 Setiap invocation dapat membuat HTTP client dan registry baru melalui lifespan. Resource ditutup saat shutdown. Local fallback limiter hanya berlaku per instance, sehingga Redis sangat dianjurkan untuk pembatasan global. Jangan menjalankan deploy dari test suite.
 
+## Nano Recap
+
+Fitur recap chapter ke video berjalan di atas endpoint `/recap/*`:
+
+| Endpoint | Fungsi |
+|---|---|
+| `GET /recap/status` | Kesiapan konfigurasi (TTS, Gemini, sandbox) |
+| `PUT /recap/tts-key` dan `DELETE /recap/tts-key` | Simpan atau hapus kunci ElevenLabs (terenkripsi, tidak pernah dikembalikan) |
+| `GET /recap/voices` | Daftar suara ElevenLabs milik pemilik kunci |
+| `POST /recap/ocr-jobs` | Buat job OCR: crop panel, tesseract, ringkas via Gemini |
+| `POST /recap/render-jobs` | Buat job render: TTS per segmen, ffmpeg 1080x1920, upload Blob |
+| `GET /recap/jobs` dan `GET /recap/jobs/{id}` | Daftar dan detail job untuk polling |
+| `POST /recap/jobs/{id}/progress` | Callback worker, diautentikasi `X-Worker-Token` |
+| `GET /recap/jobs/{id}/video` | Streaming mp4 dari Blob private |
+
+Prinsip keamanan: URL gambar panel divalidasi (HTTPS, tanpa kredensial, tanpa host pribadi), callback worker wajib token, kunci ElevenLabs dienkripsi Fernet dengan `VAULTA_SECRET_KEY`, dan video hanya tersedia lewat proxy aplikasi. Worker tidak pernah menerima akses database; ia hanya lapor balik lewat endpoint progress.
+
 ## Menambah sumber baru
 
 1. Buat adapter di `app/sources/adapters/` yang mengimplementasikan `SourceAdapter`.

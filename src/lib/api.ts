@@ -7,6 +7,13 @@ import type {
   SourceInfo,
   SourcesHealthReport,
 } from '../types/api'
+import type {
+  CropPanel,
+  RecapJob,
+  RecapSegment,
+  RecapStatus,
+  RecapVoice,
+} from '../types/recap'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''
 
@@ -28,12 +35,17 @@ interface ProblemDetails {
   instance?: string
 }
 
-async function request<T>(path: string, signal?: AbortSignal): Promise<ApiEnvelope<T>> {
+async function request<T>(
+  path: string,
+  signal?: AbortSignal,
+  init?: RequestInit,
+): Promise<ApiEnvelope<T>> {
   let response: Response
 
   try {
     response = await fetch(`${API_BASE}${path}`, {
-      headers: { Accept: 'application/json' },
+      ...init,
+      headers: { Accept: 'application/json', ...(init?.headers ?? {}) },
       signal,
     })
   } catch (error) {
@@ -132,6 +144,93 @@ export function chapterImageUrl(
 
 export function mangaPath(source: string, mangaId: string, lang: Language) {
   return `/manga/${encodeURIComponent(source)}/${encodeURIComponent(mangaId)}?lang=${lang}`
+}
+
+// Nano Recap
+
+export function getRecapStatus(signal?: AbortSignal) {
+  return request<RecapStatus>('/recap/status', signal).then((envelope) => envelope.data)
+}
+
+export async function saveTtsKey(apiKey: string): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/recap/tts-key`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ api_key: apiKey }),
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError('Tidak dapat terhubung ke layanan Vaulta. Periksa koneksi lalu coba lagi.', 0)
+  }
+  if (!response.ok) {
+    const problem = (await response.json().catch(() => ({}))) as ProblemDetails
+    throw new ApiError(problem.detail ?? 'Kunci tidak dapat disimpan.', response.status)
+  }
+}
+
+export async function deleteTtsKey(): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/recap/tts-key`, { method: 'DELETE' })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError('Tidak dapat terhubung ke layanan Vaulta. Periksa koneksi lalu coba lagi.', 0)
+  }
+  if (!response.ok) {
+    throw new ApiError('Kunci tidak dapat dihapus.', response.status)
+  }
+}
+
+export function getRecapVoices(signal?: AbortSignal) {
+  return request<RecapVoice[]>('/recap/voices', signal).then((envelope) => envelope.data)
+}
+
+export interface OcrJobParams {
+  source_id: string
+  chapter_id: string
+  lang: Language
+  manga_title: string
+  chapter_label: string
+  manga_url: string
+  direction: 'rtl' | 'ltr'
+  panels: CropPanel[]
+}
+
+export async function createOcrJob(params: OcrJobParams): Promise<RecapJob> {
+  const envelope = await request<RecapJob>('/recap/ocr-jobs', undefined, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  })
+  return envelope.data
+}
+
+export interface RenderJobParams {
+  ocr_job_id: string
+  segments: RecapSegment[]
+  voice_id: string
+  manga_title: string
+}
+
+export async function createRenderJob(params: RenderJobParams): Promise<RecapJob> {
+  const envelope = await request<RecapJob>('/recap/render-jobs', undefined, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  })
+  return envelope.data
+}
+
+export function getRecapJob(jobId: string, signal?: AbortSignal) {
+  return request<RecapJob>(`/recap/jobs/${encodeURIComponent(jobId)}`, signal).then(
+    (envelope) => envelope.data,
+  )
+}
+
+export function recapVideoPath(jobId: string) {
+  return `${API_BASE}/recap/jobs/${encodeURIComponent(jobId)}/video`
 }
 
 interface ReaderPathParams {
