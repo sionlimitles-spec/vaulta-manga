@@ -166,6 +166,7 @@ class MangaDexAdapter(SourceAdapter):
     def _search_params(self, lang: str) -> list[tuple[str, Any]]:
         return [
             ("availableTranslatedLanguage[]", lang),
+            ("hasAvailableChapters", "true"),
             ("contentRating[]", "safe"),
             ("contentRating[]", "suggestive"),
             ("includes[]", "cover_art"),

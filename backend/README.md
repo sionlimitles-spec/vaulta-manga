@@ -61,7 +61,7 @@ REDIS_URL=redis://127.0.0.1:6379/0
 CONSUMET_BASE_URL=http://127.0.0.1:3000
 ```
 
-Redis dipin ke tag versi spesifik. Image Consumet memakai tag `main`, bukan `latest`, karena digest tidak dapat diverifikasi dari lingkungan pengembangan ini. Tag `main` bersifat mutable. Untuk produksi, ganti dengan digest yang telah diverifikasi dari registry dan dokumentasi resmi Consumet.
+Redis dipin ke tag versi spesifik. Image Consumet dipin dengan digest SHA-256 agar deployment reproducible dan tidak mengikuti tag mutable seperti `latest`. Saat memperbarui image, verifikasi digest baru dari registry dan dokumentasi resmi Consumet, lalu jalankan kembali mocked tests serta pemeriksaan kompatibilitas provider.
 
 Nyora helper tidak disertakan dalam Compose. Jalankan helper secara terpisah sesuai dokumentasi `nyora==2.1.4`, lalu isi `NYORA_BASE_URL`. Adapter tidak pernah memakai client `Nyora` sinkron dan tidak meluncurkan helper lokal.
 

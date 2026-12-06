@@ -168,14 +168,14 @@ async def test_resolve_page_uses_server_side_index(settings: Settings, fake_redi
 async def test_health_probes_concurrently_and_populates_list_cache(
     settings: Settings, fake_redis: Redis
 ) -> None:
-    primary = StubAdapter("primary", health_delay=0.05)
-    secondary = StubAdapter("secondary", health_delay=0.05)
+    primary = StubAdapter("primary", health_delay=0.2)
+    secondary = StubAdapter("secondary", health_delay=0.2)
     service = make_service(settings, fake_redis, primary, secondary)
     loop = asyncio.get_running_loop()
     started = loop.time()
     health = await service.probe_health()
     elapsed = loop.time() - started
-    assert elapsed < 0.09
+    assert elapsed < 0.36
     assert health.status == "healthy"
     assert all(item.health and item.health.latency_ms is not None for item in health.sources)
     infos = await service.list_sources()

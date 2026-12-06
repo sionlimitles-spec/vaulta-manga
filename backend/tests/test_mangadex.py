@@ -31,6 +31,7 @@ async def test_search_maps_mangadex_fixture_and_required_parameters(
     assert result.items[0].cover_url is not None
     request = route.calls.last.request
     assert request.url.params.get_list("availableTranslatedLanguage[]") == ["id"]
+    assert request.url.params.get("hasAvailableChapters") == "true"
     assert request.url.params.get_list("contentRating[]") == ["safe", "suggestive"]
     assert request.url.params.get_list("includes[]") == ["cover_art", "author"]
 
