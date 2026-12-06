@@ -52,7 +52,9 @@ Semua unit test memakai mock. Tidak ada live API request dalam test. Browser tes
 
 ## Deployment Vercel
 
-Aplikasi root `main.py` mengekspor FastAPI dan memanggil `app.frontend("/", directory="dist")`. Vercel mendeteksi preset FastAPI dari `pyproject.toml` (`entrypoint = "main:app"`), membangun Vite, lalu menyajikan frontend dan API melalui satu proyek.
+Produksi: <https://vaulta-sigma.vercel.app>
+
+Aplikasi root `main.py` mengekspor FastAPI dan memanggil `app.frontend("/", directory="dist")`. Vercel mendeteksi preset FastAPI dari `pyproject.toml` (`entrypoint = "main:app"`), membangun Vite, lalu menyajikan frontend dan API melalui satu proyek. Install command proyek memasang dependensi Python lebih dulu (`pip install -r requirements.txt && npm ci`).
 
 Konfigurasi wajib untuk fungsi penuh:
 
