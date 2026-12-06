@@ -4,9 +4,9 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "functions": {
-    "main.py": {
+    "api/index.py": {
       "maxDuration": 60,
-      "excludeFiles": "{backend/tests/**,backend/.venv/**,e2e/**,playwright-report/**,test-results/**,node_modules/**,src/test/**}"
+      "excludeFiles": "{backend/tests/**,backend/.venv/**,backend/api/**,e2e/**,playwright-report/**,test-results/**,node_modules/**,src/**,public/**}"
     }
   },
   "headers": [
