@@ -14,6 +14,7 @@ export default function App() {
         <Routes>
           <Route element={<AppShell />}>
             <Route index element={<SearchPage />} />
+            <Route path="search" element={<SearchPage />} />
             <Route path="sources" element={<SourcesPage />} />
             <Route path="manga/:source/:mangaId" element={<MangaDetailPage />} />
             <Route path="read/:source/:chapterId" element={<ReaderPage />} />
