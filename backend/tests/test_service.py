@@ -23,14 +23,10 @@ def make_service(
     chain: str = "primary,secondary,tertiary",
 ) -> SourceService:
     configured = settings.model_copy(update={"fallback_chain": chain})
-    return SourceService(
-        SourceRegistry(list(adapters)), ResponseCache(redis), configured
-    )
+    return SourceService(SourceRegistry(list(adapters)), ResponseCache(redis), configured)
 
 
-async def test_search_uses_primary_without_fallback(
-    settings: Settings, fake_redis: Redis
-) -> None:
+async def test_search_uses_primary_without_fallback(settings: Settings, fake_redis: Redis) -> None:
     primary = StubAdapter("primary")
     secondary = StubAdapter("secondary")
     service = make_service(settings, fake_redis, primary, secondary)
@@ -90,18 +86,14 @@ async def test_unsupported_language_is_skipped_during_search(
     assert result.attempts[0].outcome == "skipped"
 
 
-async def test_no_language_support_returns_422(
-    settings: Settings, fake_redis: Redis
-) -> None:
+async def test_no_language_support_returns_422(settings: Settings, fake_redis: Redis) -> None:
     primary = StubAdapter("primary", languages=frozenset({"id"}))
     service = make_service(settings, fake_redis, primary, chain="primary")
     with pytest.raises(UnsupportedLanguage):
         await service.search("primary", query="x", lang="fr", page=1, limit=20)
 
 
-async def test_not_found_does_not_fall_back(
-    settings: Settings, fake_redis: Redis
-) -> None:
+async def test_not_found_does_not_fall_back(settings: Settings, fake_redis: Redis) -> None:
     primary = StubAdapter("primary", search_behavior=SourceNotFound("missing"))
     secondary = StubAdapter("secondary")
     service = make_service(settings, fake_redis, primary, secondary)
@@ -111,9 +103,7 @@ async def test_not_found_does_not_fall_back(
     assert caught.value.context["fallback_used"] is False
 
 
-async def test_detail_and_pages_never_fall_back(
-    settings: Settings, fake_redis: Redis
-) -> None:
+async def test_detail_and_pages_never_fall_back(settings: Settings, fake_redis: Redis) -> None:
     primary = StubAdapter(
         "primary",
         detail_behavior=SourceTimeout("detail timeout"),
@@ -136,9 +126,7 @@ async def test_detail_and_pages_never_fall_back(
     assert secondary.pages_calls == 0
 
 
-async def test_success_and_upstream_error_are_cached(
-    settings: Settings, fake_redis: Redis
-) -> None:
+async def test_success_and_upstream_error_are_cached(settings: Settings, fake_redis: Redis) -> None:
     primary = StubAdapter("primary")
     service = make_service(settings, fake_redis, primary, chain="primary")
     first = await service.search("primary", query="x", lang="id", page=1, limit=20)
@@ -155,9 +143,7 @@ async def test_success_and_upstream_error_are_cached(
     assert failing.search_calls == 1
 
 
-async def test_unconfigured_direct_detail_is_503(
-    settings: Settings, fake_redis: Redis
-) -> None:
+async def test_unconfigured_direct_detail_is_503(settings: Settings, fake_redis: Redis) -> None:
     primary = StubAdapter("primary", configured=False)
     service = make_service(settings, fake_redis, primary, chain="primary")
     with pytest.raises(SourceUnavailable):
@@ -171,9 +157,7 @@ async def test_unconfigured_direct_detail_is_503(
         )
 
 
-async def test_resolve_page_uses_server_side_index(
-    settings: Settings, fake_redis: Redis
-) -> None:
+async def test_resolve_page_uses_server_side_index(settings: Settings, fake_redis: Redis) -> None:
     primary = StubAdapter("primary")
     service = make_service(settings, fake_redis, primary, chain="primary")
     assert (await service.resolve_page("primary", "chapter-1", 1, lang="id")).index == 1

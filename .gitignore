@@ -44,3 +44,5 @@ test-results/
 # Agent tooling
 .agents/
 skills-lock.json
+.vercel/
+.env.local

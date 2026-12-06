@@ -23,9 +23,7 @@ class SourceAdapter(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def search(
-        self, query: str, *, lang: str, page: int, limit: int
-    ) -> SearchResult:
+    async def search(self, query: str, *, lang: str, page: int, limit: int) -> SearchResult:
         raise NotImplementedError
 
     @abstractmethod

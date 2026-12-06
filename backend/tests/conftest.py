@@ -56,9 +56,7 @@ def mocked_routes() -> Iterator[respx.MockRouter]:
 
 
 @pytest.fixture
-async def source_http(
-    settings: Settings, fake_redis: Redis
-) -> AsyncIterator[SourceHttpClient]:
+async def source_http(settings: Settings, fake_redis: Redis) -> AsyncIterator[SourceHttpClient]:
     async with httpx.AsyncClient(follow_redirects=False, trust_env=False) as client:
         yield SourceHttpClient(client, TokenBucketLimiter(fake_redis), settings)
 

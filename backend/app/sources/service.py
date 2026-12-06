@@ -85,9 +85,7 @@ class SourceService:
                     SearchResult.model_validate,
                 )
             except SourceError as exc:
-                attempts.append(
-                    SourceAttempt(source=adapter.id, outcome="error", detail=exc.code)
-                )
+                attempts.append(SourceAttempt(source=adapter.id, outcome="error", detail=exc.code))
                 if not self.fallback.should_fallback(exc):
                     self._set_error_context(exc, source_id, attempts)
                     raise
@@ -231,9 +229,7 @@ class SourceService:
                 health = await adapter.healthcheck()
                 if health.latency_ms is None:
                     health = health.model_copy(
-                        update={
-                            "latency_ms": round((time.perf_counter() - started) * 1000, 2)
-                        }
+                        update={"latency_ms": round((time.perf_counter() - started) * 1000, 2)}
                     )
             except SourceError as exc:
                 health = SourceHealth(
@@ -278,9 +274,7 @@ class SourceService:
                 try:
                     return decoder(cached.get("value")), True
                 except (ValueError, TypeError):
-                    logger.warning(
-                        "cache_payload_invalid", source=adapter.id, operation=operation
-                    )
+                    logger.warning("cache_payload_invalid", source=adapter.id, operation=operation)
             elif isinstance(cached.get("error"), dict):
                 raise SourceError.from_cache(cast(dict[str, Any], cached["error"]))
         try:

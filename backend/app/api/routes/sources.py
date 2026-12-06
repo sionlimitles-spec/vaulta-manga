@@ -1,9 +1,13 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query, Request
+import httpx
+from fastapi import APIRouter, Path, Query, Request, Response
+from fastapi.responses import StreamingResponse
 
 from app.api.errors import error_openapi_responses
 from app.api.responses import envelope
+from app.config import Settings
+from app.sources.image import ImageProxy
 from app.sources.schemas import (
     ApiEnvelope,
     MangaDetail,
@@ -23,6 +27,7 @@ SearchQuery = Annotated[str, Query(min_length=1, max_length=120)]
 Page = Annotated[int, Query(ge=1, le=10000)]
 SearchLimit = Annotated[int, Query(ge=1, le=50)]
 ChapterLimit = Annotated[int, Query(ge=1, le=100)]
+ImageIndex = Annotated[int, Path(ge=0, le=10000)]
 
 
 def get_service(request: Request) -> SourceService:
@@ -129,3 +134,32 @@ async def chapter_pages(
         attempts=result.attempts,
         cached=result.cached,
     )
+
+
+@router.get(
+    "/{id}/chapters/{chapter_id}/pages/{index}/image",
+    response_class=StreamingResponse,
+    response_model=None,
+    responses={
+        200: {
+            "description": "Proxied image bytes",
+            "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}},
+        },
+        **error_openapi_responses(),
+    },
+)
+async def chapter_page_image(
+    request: Request,
+    id: SourceId,
+    chapter_id: ResourceId,
+    index: ImageIndex,
+    lang: Language | None = None,
+) -> Response:
+    page = await get_service(request).resolve_page(
+        id, chapter_id, index, lang=lang.lower() if lang else None
+    )
+    client = request.app.state.http_client
+    settings = request.app.state.settings
+    if not isinstance(client, httpx.AsyncClient) or not isinstance(settings, Settings):
+        raise RuntimeError("Image proxy is not initialized")
+    return await ImageProxy(client, settings).stream(id, page)

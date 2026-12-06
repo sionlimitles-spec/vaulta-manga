@@ -11,7 +11,7 @@ from redis.asyncio import Redis
 from starlette.middleware.base import RequestResponseEndpoint
 
 from app import __version__
-from app.api.errors import register_error_handlers
+from app.api.errors import problem_response, register_error_handlers
 from app.api.routes.sources import router as sources_router
 from app.config import Settings, get_settings
 from app.logging import configure_logging, fallback_context, get_logger, request_id_context
@@ -93,6 +93,7 @@ def create_app(
         http = SourceHttpClient(client, limiter, config)
         registry = build_registry(config, http, limiter)
         app.state.registry = registry
+        app.state.http_client = client
         app.state.service = SourceService(registry, ResponseCache(redis), config)
         try:
             yield
@@ -127,7 +128,21 @@ def create_app(
         request_id_context.set(request_id)
         fallback_context.set(False)
         started = time.perf_counter()
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            logger.error(
+                "unhandled_request_error",
+                error_type=type(exc).__name__,
+                request_id=request_id,
+            )
+            response = problem_response(
+                request,
+                status=500,
+                title="Internal server error",
+                detail="The request could not be completed",
+                code="internal_error",
+            )
         latency = round((time.perf_counter() - started) * 1000, 2)
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -146,6 +161,7 @@ def create_app(
         )
         return response
 
+    app.state.settings = config
     register_error_handlers(app)
     app.include_router(sources_router)
     return app

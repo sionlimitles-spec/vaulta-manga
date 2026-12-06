@@ -49,9 +49,7 @@ class ConsumetAdapter(SourceAdapter):
     def configured(self) -> bool:
         return bool(self.base_url and self.providers)
 
-    async def search(
-        self, query: str, *, lang: str, page: int, limit: int
-    ) -> SearchResult:
+    async def search(self, query: str, *, lang: str, page: int, limit: int) -> SearchResult:
         if not self.base_url:
             raise SourceNotFound("Consumet is not configured", source=self.id)
         outcomes = await asyncio.gather(
@@ -76,10 +74,10 @@ class ConsumetAdapter(SourceAdapter):
     async def _search_provider(self, provider: str, query: str, page: int) -> SearchResult:
         assert self.base_url is not None
         url = f"{self.base_url}/manga/{provider}/{quote(query, safe='')}"
-        response = await self.http.get(
-            self.id, url, rate=self.rate, params={"page": page}
-        )
+        response = await self.http.get(self.id, url, rate=self.rate, params={"page": page})
         payload = self._json(response)
+        if not isinstance(payload, dict):
+            raise parse_error(self.id)
         raw_items = as_list(payload.get("results"))
         items = [self._summary(provider, item) for item in raw_items]
         has_next = bool(payload.get("hasNextPage", False))

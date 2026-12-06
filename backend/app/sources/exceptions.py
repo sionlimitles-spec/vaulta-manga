@@ -82,6 +82,11 @@ class SourceRateLimited(SourceError):
     title = "Upstream source rate limit exceeded"
 
 
+class ImageResponseError(SourceError):
+    code = "image_response_rejected"
+    title = "Image response was rejected"
+
+
 class SourceParseError(SourceError):
     status_code = 502
     code = "upstream_parse_error"

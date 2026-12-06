@@ -1,244 +1,458 @@
 # Vaulta Backend
 
-API async untuk metadata manga dan pembaca halaman dari beberapa sumber. Dibangun dengan FastAPI, httpx, Redis, dan Pydantic v2.
+Backend FastAPI async untuk pencarian manga, detail chapter, daftar halaman, health sumber, dan proxy gambar opsional. Semua request upstream memakai `httpx.AsyncClient` atau `nyora.AsyncNyora`. Tidak ada client HTTP sinkron dan tidak ada dependensi pada proses worker persisten.
 
-## Arsitektur singkat
+## Fitur
 
-- `app/main.py` membuat aplikasi, middleware keamanan, dan registry adapter saat startup.
-- `app/sources/registry.py` menyimpan `dict[source_id, adapter_instance]`.
-- `app/sources/service.py` menjalankan operasi, fallback pencarian, cache, dan laporan kesehatan.
-- `app/sources/adapters/` berisi lima adapter: MangaDex, Nyora, Consumet, Komiku, WestManga.
-- `app/sources/cache.py` menyimpan response di Redis dengan key `src:{source}:{operation}:{hash}`.
-- `app/sources/rate_limit.py` memakai token bucket Redis yang dipakai bersama. Bila Redis gagal, limiter turun ke bucket lokal (fail-open).
-- `app/api/errors.py` mengubah semua error menjadi `application/problem+json`.
+- Lima sumber: MangaDex, Nyora, Consumet self-hosted, Komiku, dan WestManga.
+- Fallback lintas sumber hanya untuk search.
+- Redis response cache, termasuk cache error upstream ber-TTL pendek.
+- Redis Lua token bucket bersama, dengan local token bucket saat Redis tidak tersedia.
+- Retry terbatas dengan backoff, jitter, `Retry-After`, timeout, dan overall budget.
+- URL-safe opaque ID untuk ID native yang mengandung slash atau karakter path.
+- Response envelope `data` dan `meta` dengan metadata cache serta fallback.
+- Error RFC 9457 style dengan media type `application/problem+json`.
+- Structured JSON logs untuk inbound, outbound, dan source operation.
+- CORS allowlist, security headers, request ID, dan header gambar allowlist.
+- Proxy gambar dari URL yang dihasilkan adapter, bukan URL arbitrer dari client.
+- Tests menggunakan fixture, respx, fake AsyncNyora, dan fakeredis. Tests tidak mengakses sumber live.
 
-Setiap response sukses memakai envelope `data` + `meta`:
+## Persyaratan
 
-```json
-{
-  "data": {},
-  "meta": {
-    "request_id": "…",
-    "requested_source": "mangadex",
-    "resolved_source": "nyora",
-    "attempts": [{ "source": "mangadex", "outcome": "error", "detail": "timeout" }],
-    "fallback_used": true,
-    "cache_hit": false
-  }
-}
-```
+- Python 3.11 atau lebih baru.
+- Redis untuk cache dan shared rate limiter. Aplikasi tetap berjalan tanpa Redis dalam mode fail-open.
+- Nyora helper dan Consumet self-hosted bersifat opsional.
+- Docker dengan Compose plugin bila memakai `compose.yaml`.
 
-`requested_source` adalah sumber pada URL. `resolved_source` adalah adapter yang benar-benar menjawab. Fallback hanya berlaku untuk pencarian. Detail dan pages tidak menebak ID lintas sumber.
+## Menjalankan secara lokal
 
-## Kebutuhan
-
-- Python 3.11 sampai 3.12 (deployment memakai 3.12).
-- Redis 7 (opsional untuk lokal, wajib untuk cache dan rate limit bersama).
-- Node.js hanya diperlukan untuk frontend di root proyek.
-
-## Instalasi
+Semua perintah berikut dijalankan dari direktori `backend`.
 
 ```bash
-cd backend
-python -m venv .venv
-.venv/bin/pip install -e ".[dev]"
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -e '.[dev]'
 cp .env.example .env
+.venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Jalankan layanan pendukung (Redis dan Consumet) bila diperlukan:
+Untuk instalasi runtime saja:
+
+```bash
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+Buka:
+
+- Swagger UI: `http://127.0.0.1:8000/docs`
+- ReDoc: `http://127.0.0.1:8000/redoc`
+- OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
+
+## Redis dan Consumet dengan Compose
 
 ```bash
 docker compose up -d redis consumet
 ```
 
-Jalankan API:
+Isi `.env`:
 
-```bash
-.venv/bin/uvicorn app.main:app --reload --port 8000
+```dotenv
+REDIS_URL=redis://127.0.0.1:6379/0
+CONSUMET_BASE_URL=http://127.0.0.1:3000
 ```
 
-Dokumentasi interaktif tersedia di `http://127.0.0.1:8000/docs`, ReDoc di `/redoc`, dan skema mentah di `/openapi.json`.
+Redis dipin ke tag versi spesifik. Image Consumet memakai tag `main`, bukan `latest`, karena digest tidak dapat diverifikasi dari lingkungan pengembangan ini. Tag `main` bersifat mutable. Untuk produksi, ganti dengan digest yang telah diverifikasi dari registry dan dokumentasi resmi Consumet.
+
+Nyora helper tidak disertakan dalam Compose. Jalankan helper secara terpisah sesuai dokumentasi `nyora==2.1.4`, lalu isi `NYORA_BASE_URL`. Adapter tidak pernah memakai client `Nyora` sinkron dan tidak meluncurkan helper lokal.
 
 ## Konfigurasi
 
-Semua nilai dibaca dari environment atau file `.env`. Lihat `.env.example` untuk daftar lengkap.
+Lihat `.env.example` untuk semua nilai awal.
 
-| Variabel | Default | Keterangan |
-| --- | --- | --- |
-| `REDIS_URL` | `redis://127.0.0.1:6379/0` | Redis untuk cache dan token bucket. Bila gagal, cache dan limiter fail-open. |
-| `MANGADEX_BASE_URL` | `https://api.mangadex.org` | Base URL MangaDex. |
-| `NYORA_BASE_URL` | kosong | Base URL Nyora helper. Tanpa nilai ini adapter Nyora terdaftar tetapi `down`. |
-| `NYORA_UPSTREAM_ALLOWLIST` | `komiku,westmanga` | Upstream Nyora yang boleh dipakai. |
-| `CONSUMET_BASE_URL` | kosong | Base URL Consumet self-hosted. Tanpa nilai ini adapter `down`. |
-| `CONSUMET_PROVIDER_ALLOWLIST` | `mangapill,mangahere,asurascans` | Provider Consumet yang diizinkan. |
-| `KOMIKU_BASE_URL` | `https://komiku.org` | Origin Komiku untuk scraper. |
-| `WESTMANGA_BASE_URL` | kosong | Origin WestManga. Default kosong karena selector belum diverifikasi live. |
-| `FALLBACK_CHAIN` | `mangadex,nyora,consumet,komiku,westmanga` | Urutan fallback pencarian. |
-| `CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Origin tambahan yang diizinkan. |
-| `NVIDIA_API_KEY` | kosong | Disimpan untuk integrasi opsional, tidak dipakai untuk memanggil sumber. |
-| `CACHE_SEARCH_TTL` | `300` | TTL cache pencarian (detik). |
-| `CACHE_DETAIL_TTL` | `600` | TTL cache detail (detik). |
-| `CACHE_PAGES_TTL` | `60` | TTL cache pages (detik). |
-| `CACHE_HEALTH_TTL` | `15` | TTL cache health (detik). |
-| `CACHE_ERROR_TTL` | `5` | TTL cache error negatif (detik). |
-| `MANGADEX_RATE_PER_SECOND` | `5` | Batas laju MangaDex. |
-| `NYORA_RATE_PER_SECOND` | `2` | Batas laju Nyora. |
-| `CONSUMET_RATE_PER_SECOND` | `1` | Batas laju Consumet. |
-| `LOCAL_RATE_PER_SECOND` | `0.5` | Batas laju scraper lokal. |
-| `HTTP_TIMEOUT_SECONDS` | `8` | Timeout per request. |
-| `REQUEST_BUDGET_SECONDS` | `20` | Anggaran waktu total per operasi. |
-| `HTTP_MAX_RETRIES` | `2` | Jumlah retry untuk 429/5xx dan gangguan jaringan. |
-| `RETRY_BACKOFF_SECONDS` | `0.25` | Backoff eksponensial dasar. |
-| `MAX_RETRY_AFTER_SECONDS` | `2` | Batas atas nilai `Retry-After`. |
+| Variabel | Fungsi |
+| --- | --- |
+| `REDIS_URL` | Redis cache dan shared limiter. Gunakan `rediss://` untuk TLS bila didukung provider. |
+| `MANGADEX_BASE_URL` | Default `https://api.mangadex.org`. |
+| `NYORA_BASE_URL` | Wajib agar Nyora enabled. Kosong berarti registered tetapi disabled. |
+| `NYORA_UPSTREAM_ALLOWLIST` | Upstream Nyora yang boleh dipakai. Hanya upstream berbahasa Indonesia yang dipilih. |
+| `CONSUMET_BASE_URL` | Wajib agar Consumet enabled. Tidak ada public API default. |
+| `CONSUMET_PROVIDER_ALLOWLIST` | Subset dari `mangapill,mangahere,asurascans`. |
+| `KOMIKU_BASE_URL` | Base URL Komiku. |
+| `WESTMANGA_BASE_URL` | Base URL WestManga. Kosong berarti disabled. |
+| `FALLBACK_CHAIN` | Urutan fallback search, default `mangadex,nyora,consumet,komiku,westmanga`. |
+| `CORS_ORIGINS` | Origin frontend yang diizinkan, dipisah koma. |
+| `NVIDIA_API_KEY` | Disimpan kosong untuk integrasi lain. Tidak dibaca adapter dan tidak pernah diteruskan. |
+| `CACHE_SEARCH_TTL` | TTL search dalam detik, default 300. |
+| `CACHE_DETAIL_TTL` | TTL detail dalam detik, default 600. |
+| `CACHE_PAGES_TTL` | TTL pages dalam detik, default 60. |
+| `CACHE_HEALTH_TTL` | TTL health dalam detik, default 15. |
+| `CACHE_ERROR_TTL` | TTL error upstream dalam detik, default 5. |
+| `MANGADEX_RATE_PER_SECOND` | Default 5 request per detik. |
+| `NYORA_RATE_PER_SECOND` | Default 2 request per detik. |
+| `CONSUMET_RATE_PER_SECOND` | Default 1 request per detik. |
+| `LOCAL_RATE_PER_SECOND` | Default 0.5 request per detik untuk Komiku dan WestManga. |
+| `HTTP_TIMEOUT_SECONDS` | Timeout per HTTP request. |
+| `REQUEST_BUDGET_SECONDS` | Overall budget termasuk limiter dan retry. |
+| `HTTP_MAX_RETRIES` | Jumlah retry setelah request awal, maksimum 3. |
+| `RETRY_BACKOFF_SECONDS` | Base exponential backoff. |
+| `MAX_RETRY_AFTER_SECONDS` | Batas sleep dari `Retry-After`. |
+| `IMAGE_MAX_BYTES` | Batas byte proxy gambar, default 10000000. |
+| `IMAGE_TIMEOUT_SECONDS` | Timeout open dan stream gambar, default 10. |
 
-URL sumber hanya menerima skema `http` atau `https` dan menolak kredensial yang tertanam (`user:password@host`). Nilai ini divalidasi oleh Pydantic saat startup.
+Base URL sumber hanya menerima HTTP atau HTTPS, harus memiliki host, dan tidak boleh mengandung userinfo, query, atau fragment. Cookie, authorization, dan API key tidak diteruskan ke upstream.
 
-## Endpoint
+## Perilaku sumber
 
-### Daftar sumber
+| Source | Bahasa | Rate default | Catatan |
+| --- | --- | --- | --- |
+| `mangadex` | `id`, `en` | 5/s | Primary source, rating `safe` dan `suggestive`, cover serta author relationships. |
+| `nyora` | `id` | 2/s | `AsyncNyora`, helper wajib dikonfigurasi, upstream allowlist dan bahasa difilter. |
+| `consumet` | `id`, `en` | 1/s | Self-hosted saja, provider dibatasi allowlist. |
+| `komiku` | `id` | 0.5/s | BeautifulSoup, selector YAML, experimental. |
+| `westmanga` | `id` | 0.5/s | BeautifulSoup, selector YAML, experimental. |
 
-```bash
-curl -fsS http://127.0.0.1:8000/sources | jq
-```
+### Fallback
 
-Setiap item berisi `id`, `name`, `languages`, `experimental`, `enabled`, `attribution`, dan `health` (null pada endpoint ini).
+Fallback hanya berlaku pada `GET /sources/{id}/search` ketika terjadi timeout, network error, HTTP 429, HTTP 5xx, parse error, source disabled, atau hasil kosong. Sumber yang tidak mendukung bahasa dilewati. HTTP 404 tidak memicu fallback.
 
-### Kesehatan sumber
+Detail manga dan pages tidak pernah fallback ke sumber lain. ID tidak ditebak atau diterjemahkan lintas sumber. Response `meta` mencatat `requested_source`, `resolved_source`, `attempts`, `fallback_used`, dan `cache_hit`.
 
-```bash
-curl -fsS http://127.0.0.1:8000/sources/health | jq
-```
+### Opaque ID
 
-Status keseluruhan `healthy`, `degraded`, atau `down`. Sumber yang belum dikonfigurasi dilaporkan `down` tanpa membuat aplikasi gagal.
+Consumet, Nyora, Komiku, dan WestManga mengembalikan base64url token tanpa padding. Token hanya memakai karakter `A-Z`, `a-z`, `0-9`, `_`, dan `-`, sehingga native ID yang mengandung slash aman digunakan pada path route. UUID MangaDex tetap digunakan langsung.
 
-### Pencarian
+Client harus memperlakukan token sebagai nilai opaque dan mengembalikannya tanpa perubahan. Token bukan enkripsi. Userinfo, fragment, dan query sensitif seperti token atau API key dihapus sebelum token dibuat.
 
-```bash
-curl -fsS \
-  "http://127.0.0.1:8000/sources/mangadex/search?q=Frieren&lang=id&page=1&limit=20" | jq
-```
+## Response umum
 
-Fallback berjalan otomatis. Contoh hasil dengan fallback:
+Response JSON selain problem details memakai envelope berikut:
 
 ```json
 {
-  "data": { "items": [], "page": 1, "limit": 20, "total": 0, "has_next": false },
+  "data": {},
   "meta": {
+    "request_id": "0f1c994e71a94f4d9c4b6ee9e09f19f3",
     "requested_source": "mangadex",
-    "resolved_source": "nyora",
-    "attempts": [
-      { "source": "mangadex", "outcome": "empty" },
-      { "source": "nyora", "outcome": "success" }
-    ],
-    "fallback_used": true
+    "resolved_source": "mangadex",
+    "attempts": [],
+    "fallback_used": false,
+    "cache_hit": false
   }
 }
 ```
 
-Gunakan `id` dari item hasil pencarian sebagai `manga_id` pada langkah berikutnya. Untuk MangaDex nilai ini UUID; untuk sumber lain nilai ini adalah token opaque URL-safe.
+## Contoh semua endpoint
 
-### Detail manga
-
-```bash
-curl -fsS \
-  "http://127.0.0.1:8000/sources/mangadex/manga/11111111-1111-1111-1111-111111111111?lang=id&chapter_page=1&chapter_limit=100&chapter_order=asc" | jq
-```
-
-Parameter opsional: `lang`, `chapter_page`, `chapter_limit` (maksimal 100), `chapter_order` (`asc` atau `desc`). Response berisi `chapters` dan `chapter_pagination`.
-
-### Halaman chapter
+Set base URL dan simpan ID dari response nyata. Jangan memakai ID contoh lintas sumber.
 
 ```bash
-curl -fsS \
-  "http://127.0.0.1:8000/sources/mangadex/chapters/22222222-2222-2222-2222-222222222222/pages" | jq
+BASE=http://127.0.0.1:8000
 ```
 
-Setiap `PageImage` berisi `index`, `url`, `width`, `height`, dan `headers`. Hanya header `Referer` dan `User-Agent` yang diteruskan; `Cookie` dan `Authorization` selalu dibuang.
+### 1. `GET /sources`
 
-### Dokumentasi
+Membaca health cache tanpa memaksa probe. `health` dapat bernilai `null` ketika cache belum terisi.
 
 ```bash
-curl -fsS http://127.0.0.1:8000/openapi.json | jq
-curl -fsS http://127.0.0.1:8000/docs
-curl -fsS http://127.0.0.1:8000/redoc
+curl -sS "$BASE/sources"
 ```
 
-## Format error
+```json
+{
+  "data": [
+    {
+      "id": "mangadex",
+      "name": "MangaDex",
+      "languages": ["en", "id"],
+      "experimental": false,
+      "enabled": true,
+      "attribution": {
+        "text": "Powered by MangaDex",
+        "url": "https://mangadex.org"
+      },
+      "health": null
+    }
+  ],
+  "meta": {
+    "request_id": "request-1",
+    "requested_source": null,
+    "resolved_source": null,
+    "attempts": [],
+    "fallback_used": false,
+    "cache_hit": false
+  }
+}
+```
 
-Semua error memakai `application/problem+json`:
+### 2. `GET /sources/health`
+
+Melakukan probe semua sumber secara concurrent dan mengisi health cache selama 15 detik.
+
+```bash
+curl -sS "$BASE/sources/health"
+```
+
+```json
+{
+  "data": {
+    "status": "degraded",
+    "sources": [
+      {
+        "id": "mangadex",
+        "name": "MangaDex",
+        "languages": ["en", "id"],
+        "experimental": false,
+        "enabled": true,
+        "attribution": {
+          "text": "Powered by MangaDex",
+          "url": "https://mangadex.org"
+        },
+        "health": {
+          "status": "healthy",
+          "latency_ms": 42.1,
+          "checked_at": "2026-12-06T07:00:00Z",
+          "reason": null
+        }
+      }
+    ],
+    "checked_at": "2026-12-06T07:00:00Z"
+  },
+  "meta": {
+    "request_id": "request-2",
+    "requested_source": null,
+    "resolved_source": null,
+    "attempts": [],
+    "fallback_used": false,
+    "cache_hit": false
+  }
+}
+```
+
+### 3. `GET /sources/{id}/search`
+
+Parameter: `q` wajib, `lang=id`, `page=1`, `limit=20`.
+
+```bash
+curl -sS --get "$BASE/sources/mangadex/search" \
+  --data-urlencode "q=one piece" \
+  --data-urlencode "lang=id" \
+  --data-urlencode "page=1" \
+  --data-urlencode "limit=20"
+```
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "id": "11111111-1111-1111-1111-111111111111",
+        "source": "mangadex",
+        "title": "One Piece",
+        "alt_titles": [],
+        "cover_url": "https://uploads.mangadex.org/covers/example/cover.jpg",
+        "status": "ongoing",
+        "tags": ["Action"],
+        "description": "Example",
+        "original_language": "ja"
+      }
+    ],
+    "page": 1,
+    "limit": 20,
+    "total": 1,
+    "has_next": false
+  },
+  "meta": {
+    "request_id": "request-3",
+    "requested_source": "mangadex",
+    "resolved_source": "mangadex",
+    "attempts": [{"source": "mangadex", "outcome": "success", "detail": null}],
+    "fallback_used": false,
+    "cache_hit": false
+  }
+}
+```
+
+### 4. `GET /sources/{id}/manga/{manga_id}`
+
+Parameter: `lang=id`, `chapter_page=1`, `chapter_limit=100`, `chapter_order=asc`. Gunakan `desc` untuk urutan menurun.
+
+```bash
+MANGA_ID=11111111-1111-1111-1111-111111111111
+curl -sS --get "$BASE/sources/mangadex/manga/$MANGA_ID" \
+  --data-urlencode "lang=id" \
+  --data-urlencode "chapter_page=1" \
+  --data-urlencode "chapter_limit=100" \
+  --data-urlencode "chapter_order=asc"
+```
+
+```json
+{
+  "data": {
+    "id": "11111111-1111-1111-1111-111111111111",
+    "source": "mangadex",
+    "title": "One Piece",
+    "alt_titles": [],
+    "cover_url": "https://uploads.mangadex.org/covers/example/cover.jpg",
+    "status": "ongoing",
+    "tags": ["Action"],
+    "description": "Example",
+    "original_language": "ja",
+    "chapters": [
+      {
+        "id": "22222222-2222-2222-2222-222222222222",
+        "source": "mangadex",
+        "manga_id": "11111111-1111-1111-1111-111111111111",
+        "number": 1,
+        "title": "Chapter 1",
+        "language": "id",
+        "published_at": "2024-01-02T03:04:05Z",
+        "page_count": 12
+      }
+    ],
+    "chapter_pagination": {
+      "page": 1,
+      "limit": 100,
+      "total": 1,
+      "has_next": false
+    },
+    "authors": ["Example Author"]
+  },
+  "meta": {
+    "request_id": "request-4",
+    "requested_source": "mangadex",
+    "resolved_source": "mangadex",
+    "attempts": [{"source": "mangadex", "outcome": "success", "detail": null}],
+    "fallback_used": false,
+    "cache_hit": false
+  }
+}
+```
+
+### 5. `GET /sources/{id}/chapters/{chapter_id}/pages`
+
+Parameter `lang` bersifat opsional. `data` langsung berupa array halaman.
+
+```bash
+CHAPTER_ID=22222222-2222-2222-2222-222222222222
+curl -sS "$BASE/sources/mangadex/chapters/$CHAPTER_ID/pages?lang=id"
+```
+
+```json
+{
+  "data": [
+    {
+      "index": 0,
+      "url": "https://images.example/data/hash/001.jpg",
+      "width": null,
+      "height": null,
+      "headers": {}
+    }
+  ],
+  "meta": {
+    "request_id": "request-5",
+    "requested_source": "mangadex",
+    "resolved_source": "mangadex",
+    "attempts": [{"source": "mangadex", "outcome": "success", "detail": null}],
+    "fallback_used": false,
+    "cache_hit": false
+  }
+}
+```
+
+### 6. `GET /sources/{id}/chapters/{chapter_id}/pages/{index}/image`
+
+Index dimulai dari 0. Server mengambil ulang pages dari adapter yang sama, memilih index, lalu mengambil URL hasil adapter. Parameter `url` dari client diabaikan dan tidak pernah digunakan sebagai tujuan request.
+
+```bash
+curl -sS -D image-headers.txt \
+  "$BASE/sources/mangadex/chapters/$CHAPTER_ID/pages/0/image" \
+  --output page-0.jpg
+```
+
+Contoh response headers:
+
+```text
+HTTP/1.1 200 OK
+content-type: image/jpeg
+cache-control: private, max-age=60
+x-content-type-options: nosniff
+x-request-id: request-6
+```
+
+Body berupa bytes gambar. Proxy hanya menerima JPEG, PNG, WebP, GIF, atau AVIF. SVG, HTML, credential URL, localhost, literal private IP, timeout, dan respons terlalu besar ditolak atau dibatasi. Hanya `Referer` dan `User-Agent` dari adapter yang dapat diteruskan.
+
+### Error response
+
+```bash
+curl -sS -i "$BASE/sources/unknown/search?q=test"
+```
+
+```http
+HTTP/1.1 404 Not Found
+content-type: application/problem+json
+```
 
 ```json
 {
   "type": "about:blank",
-  "title": "Upstream timeout",
-  "status": 504,
-  "detail": "MangaDex request timed out",
-  "instance": "/sources/mangadex/search",
-  "code": "timeout",
-  "request_id": "…",
+  "title": "Resource not found",
+  "status": 404,
+  "detail": "Unknown source: unknown",
+  "instance": "/sources/unknown/search",
+  "code": "not_found",
+  "request_id": "request-error-1",
   "attempts": [],
   "fallback_used": false
 }
 ```
 
-Kode status yang dipakai: `404` sumber atau resource tidak ditemukan, `422` validasi parameter, `502` error upstream, `503` sumber tidak tersedia, `504` timeout. Error tak terduga menjadi `500` tanpa membocorkan detail internal.
+## Konfigurasi Vercel dan external services
 
-## Adapter
+Direktori `backend/api/index.py` mengekspor ASGI `app`. Untuk deployment nanti, pilih `backend` sebagai root project agar Vercel menemukan entrypoint tersebut dan `requirements.txt`. Tidak ada perubahan pada root frontend yang diperlukan oleh backend ini.
 
-### MangaDex
+Gunakan external services yang dapat diakses melalui HTTPS atau TLS:
 
-Sumber utama. Mendukung bahasa `id` dan `en`, rating `safe` dan `suggestive`. Endpoint upstream: `/manga`, `/manga/{id}`, `/manga/{id}/feed`, dan `/at-home/server/{chapter}`. Wajib menampilkan atribusi `Powered by MangaDex` di UI dan tidak memasang iklan berbayar pada halaman yang menampilkan data MangaDex.
+1. Redis managed untuk cache dan limiter bersama. Redis lokal tidak dapat dipakai oleh Vercel Functions.
+2. Nyora helper eksternal bila source Nyora diperlukan. Function tidak meluncurkan Java atau helper process.
+3. Consumet self-hosted eksternal bila source Consumet diperlukan.
+4. Isi `CORS_ORIGINS` dengan origin frontend produksi, bukan wildcard.
+5. Simpan secrets hanya pada environment variables terenkripsi. `NVIDIA_API_KEY` tidak digunakan oleh backend ini.
 
-### Nyora
-
-Memakai `AsyncNyora` dari paket `nyora==2.1.4` dan helper eksternal pada `NYORA_BASE_URL`. Hanya sumber bahasa Indonesia yang lolos filter. Upstream dibatasi oleh `NYORA_UPSTREAM_ALLOWLIST`. Bila helper tidak tersedia, adapter tetap terdaftar tetapi `down`.
-
-### Consumet
-
-Memakai microservice Consumet pada `CONSUMET_BASE_URL`. Provider dibatasi oleh `CONSUMET_PROVIDER_ALLOWLIST`. ID manga dan chapter dibungkus token opaque agar karakter `/` tidak merusak route. Bila URL kosong, adapter `down`.
-
-### Komiku dan WestManga
-
-Scraper HTML dengan BeautifulSoup dan selector YAML di `app/sources/selectors/`. Keduanya ditandai `experimental` karena markup situs dapat berubah. WestManga default nonaktif (`WESTMANGA_BASE_URL` kosong) sampai selector diverifikasi terhadap situs live.
+Setiap invocation dapat membuat HTTP client dan registry baru melalui lifespan. Resource ditutup saat shutdown. Local fallback limiter hanya berlaku per instance, sehingga Redis sangat dianjurkan untuk pembatasan global. Jangan menjalankan deploy dari test suite.
 
 ## Menambah sumber baru
 
-1. Buat kelas turunan `SourceAdapter` di `app/sources/adapters/`. Implementasikan `configured`, `search`, `get_manga`, `get_pages`, dan `healthcheck`.
-2. Gunakan `SourceHttpClient` untuk semua HTTP keluar agar rate limit, retry, timeout, dan logging konsisten.
-3. Bungkus ID yang tidak aman untuk URL dengan `encode_opaque` dan baca kembali dengan `decode_opaque`.
-4. Untuk scraper, tambahkan file selector YAML dan turunkan `HtmlSourceAdapter`.
-5. Daftarkan adapter pada `build_registry` di `app/main.py`.
-6. Tambahkan test unit dengan mock. Jangan memanggil API asli di test.
-7. Perbarui `FALLBACK_CHAIN` bila sumber boleh dipakai untuk fallback pencarian.
+1. Buat adapter di `app/sources/adapters/` yang mengimplementasikan `SourceAdapter`.
+2. Gunakan `SourceHttpClient` untuk HTTP async, limiter, retry, dan logging. Jangan membuat thread atau client sinkron.
+3. Normalisasikan output ke `SearchResult`, `MangaDetail`, `Chapter`, dan `PageImage`.
+4. Encode ID non-MangaDex dengan `encode_opaque`. Decode dan validasi upstream pada operasi detail/pages agar ID tidak pernah ditebak lintas sumber.
+5. Filter header gambar melalui `image_headers`. Jangan meneruskan cookie atau authorization.
+6. Daftarkan adapter pada `build_registry` di `app/main.py`. Tambahkan ID ke `FALLBACK_CHAIN` hanya jika search fallback memang diinginkan.
+7. Untuk HTML source, gunakan `HtmlSourceAdapter` dan selector terpisah di `app/sources/selectors/`. Tandai experimental sampai selector diverifikasi berkala.
+8. Tambahkan fixture dan tests respx atau fake client. Gunakan contract helpers di `tests/contract.py` dan pastikan `pytest-socket` tetap aktif.
+9. Dokumentasikan konfigurasi, attribution, bahasa, dan batasan sumber.
 
-## Cache dan rate limit
-
-- Key cache: `src:{source_id}:{operation}:{sha256(params)}`.
-- Response yang di-cache adalah response adapter aktual, bukan hasil fallback.
-- Error upstream di-cache singkat (5 detik) untuk menahan badai request.
-- Token bucket Redis dipakai bersama oleh semua instance. Bila Redis gagal, limiter memakai bucket lokal per proses.
-- Cache dan limiter tidak pernah membuat request gagal hanya karena Redis bermasalah.
-
-## Testing
+## Tests dan pemeriksaan
 
 ```bash
+.venv/bin/python -m pytest
 .venv/bin/ruff check app tests
-.venv/bin/mypy app
-.venv/bin/pytest
+.venv/bin/python -m mypy app
 ```
 
-Seluruh test memakai `respx` dan `fakeredis`. Tidak ada request jaringan nyata. `pytest-socket` memblokir socket keluar.
+`pytest-socket` memblokir network socket. Unix socket lokal diizinkan karena diperlukan event loop asyncio, bukan untuk mengakses sumber live. Semua response upstream berasal dari fixture atau mock.
 
-## Deployment
+## Keterbatasan dan integrasi live
 
-Backend dapat dijalankan sebagai proses Uvicorn biasa atau sebagai fungsi Vercel melalui `main.py` di root proyek. Vercel tidak menyediakan Redis, Nyora helper, atau Consumet sebagai proses persisten. Gunakan layanan terkelola atau host eksternal, lalu set environment variable yang sesuai.
+- Selector Komiku dan WestManga diuji terhadap fixture HTML, bukan situs live. Struktur situs, domain, anti-bot, lazy loading, dan markup chapter dapat berubah.
+- Format response provider Consumet dapat berbeda antar versi self-hosted. Tests memakai kontrak fixture yang didokumentasikan pada route provider.
+- Nyora diuji dengan fake `AsyncNyora`. Helper, daftar upstream, dan ID bahasa pada instalasi live belum diverifikasi.
+- MangaDex diuji dengan fixture untuk `/manga`, `/manga/{id}/feed`, `/at-home/server/{chapterId}`, dan `/ping`. Live API tidak dipanggil oleh tests.
+- Belum ada pengujian live integration atau verifikasi visual seluruh gambar hasil proxy.
+- Proxy memblokir localhost dan literal private IP. URL hanya berasal dari adapter, tetapi tetap pantau kualitas dan keamanan parser setiap sumber.
 
-Bila sebuah layanan pendukung tidak dikonfigurasi, adapter terkait ditandai `down` dan endpoint lain tetap berjalan.
+## Kredit MangaDex
 
-## Atribusi dan batasan
+Data MangaDex disediakan oleh [MangaDex](https://mangadex.org). UI yang menampilkan data tersebut harus mempertahankan attribution **Powered by MangaDex** yang tersedia pada `SourceInfo.attribution`.
 
-- Tampilkan atribusi MangaDex pada UI.
-- Jangan memasang iklan berbayar pada halaman yang menampilkan data MangaDex.
-- Hormati ketentuan layanan setiap sumber dan batas laju yang berlaku.
-- Scraper Komiku dan WestManga bersifat experimental dan dapat berhenti bekerja ketika markup berubah.
-- Proyek ini tidak menyimpan atau mendistribusikan ulang konten manga.
+**Jangan menampilkan paid ads pada halaman yang menampilkan data MangaDex.** Ikuti juga Terms of Service dan API guidelines MangaDex yang berlaku.

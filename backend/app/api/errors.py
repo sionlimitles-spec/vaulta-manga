@@ -62,10 +62,7 @@ def register_error_handlers(app: FastAPI) -> None:
     async def validation_error_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        fields = [
-            ".".join(str(part) for part in error.get("loc", ()))
-            for error in exc.errors()
-        ]
+        fields = [".".join(str(part) for part in error.get("loc", ())) for error in exc.errors()]
         detail = f"Invalid request parameters: {', '.join(fields)}"
         return problem_response(
             request,

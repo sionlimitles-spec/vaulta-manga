@@ -10,9 +10,7 @@ from tests.contract import assert_detail_contract, assert_pages_contract, assert
 
 @pytest.fixture
 def adapter(source_http: SourceHttpClient) -> ConsumetAdapter:
-    return ConsumetAdapter(
-        "https://consumet.test", ["mangapill"], source_http, 10
-    )
+    return ConsumetAdapter("https://consumet.test", ["mangapill"], source_http, 10)
 
 
 async def test_search_encodes_native_slash_id_as_url_safe_token(
@@ -26,8 +24,7 @@ async def test_search_encodes_native_slash_id_as_url_safe_token(
     token = result.items[0].id
     assert "/" not in token
     assert (
-        decode_opaque(token, frozenset({"provider", "manga_id"}))["manga_id"]
-        == "manga/one-piece"
+        decode_opaque(token, frozenset({"provider", "manga_id"}))["manga_id"] == "manga/one-piece"
     )
 
 
@@ -70,6 +67,26 @@ async def test_detail_pages_and_health_stay_on_same_provider(
         "User-Agent": "FixtureAgent",
     }
     assert health.status == "healthy"
+
+
+async def test_explicit_has_next_false_is_not_overridden_by_nonempty_results(
+    adapter: ConsumetAdapter, mocked_routes: respx.MockRouter
+) -> None:
+    payload = fixture_json("consumet_search.json")
+    payload["hasNextPage"] = False
+    mocked_routes.get("https://consumet.test/manga/mangapill/One%20Piece").respond(json=payload)
+    result = await adapter.search("One Piece", lang="id", page=1, limit=20)
+    assert result.has_next is False
+
+
+async def test_unexpected_json_shape_is_parse_error(
+    adapter: ConsumetAdapter, mocked_routes: respx.MockRouter
+) -> None:
+    from app.sources.exceptions import SourceParseError
+
+    mocked_routes.get("https://consumet.test/manga/mangapill/One%20Piece").respond(json=[])
+    with pytest.raises(SourceParseError):
+        await adapter.search("One Piece", lang="id", page=1, limit=20)
 
 
 async def test_unconfigured_consumet_is_disabled_without_public_default(

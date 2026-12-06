@@ -42,7 +42,6 @@ class Settings(BaseSettings):
             raise ValueError("Source URL must include a host")
         return value
 
-
     cache_search_ttl: int = Field(default=300, ge=1, le=86400)
     cache_detail_ttl: int = Field(default=600, ge=1, le=86400)
     cache_pages_ttl: int = Field(default=60, ge=1, le=3600)
@@ -57,6 +56,8 @@ class Settings(BaseSettings):
     http_max_retries: int = Field(default=2, ge=0, le=3)
     retry_backoff_seconds: float = Field(default=0.25, ge=0, le=5)
     max_retry_after_seconds: float = Field(default=2.0, ge=0, le=30)
+    image_max_bytes: int = Field(default=10_000_000, ge=1024, le=50_000_000)
+    image_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
 
     @field_validator(
         "mangadex_base_url",

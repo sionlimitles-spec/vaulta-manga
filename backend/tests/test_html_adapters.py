@@ -48,9 +48,7 @@ async def test_html_adapter_full_mocked_flow(
     assert len(detail.chapters) == 1
     assert detail.chapters[0].number == 1
     assert detail.chapter_pagination.total == 2
-    chapter = decode_opaque(
-        detail.chapters[0].id, frozenset({"kind", "path", "slug"})
-    )
+    chapter = decode_opaque(detail.chapters[0].id, frozenset({"kind", "path", "slug"}))
     assert chapter["slug"].endswith("-bahasa-indonesia") is False
     mocked_routes.get(f"{base_url}{chapter['path']}").respond(
         text=fixture_text(f"{prefix}_pages.html")

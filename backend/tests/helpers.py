@@ -15,9 +15,11 @@ from app.sources.schemas import (
 
 
 def search_result(source: str, *, empty: bool = False) -> SearchResult:
-    items = [] if empty else [
-        MangaSummary(id=f"{source}-manga", source=source, title=f"{source} title")
-    ]
+    items = (
+        []
+        if empty
+        else [MangaSummary(id=f"{source}-manga", source=source, title=f"{source} title")]
+    )
     return SearchResult(items=items, page=1, limit=20, total=len(items), has_next=False)
 
 
@@ -80,9 +82,7 @@ class StubAdapter(SourceAdapter):
     def configured(self) -> bool:
         return self._configured
 
-    async def search(
-        self, query: str, *, lang: str, page: int, limit: int
-    ) -> SearchResult:
+    async def search(self, query: str, *, lang: str, page: int, limit: int) -> SearchResult:
         self.search_calls += 1
         if isinstance(self.search_behavior, SourceError):
             raise self.search_behavior

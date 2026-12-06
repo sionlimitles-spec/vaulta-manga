@@ -75,9 +75,7 @@ class NyoraAdapter(SourceAdapter):
     def configured(self) -> bool:
         return bool(self.base_url and self.upstream_allowlist)
 
-    async def search(
-        self, query: str, *, lang: str, page: int, limit: int
-    ) -> SearchResult:
+    async def search(self, query: str, *, lang: str, page: int, limit: int) -> SearchResult:
         client = self._get_client()
         sources = await self._call("/sources", client.sources.list)
         upstreams = [item for item in sources if self._allowed_source(item)]
@@ -132,8 +130,7 @@ class NyoraAdapter(SourceAdapter):
         )
         summary = self._summary_from_details(identifier["upstream"], details, manga_id)
         chapters = [
-            self._chapter(identifier["upstream"], manga_id, item)
-            for item in details.chapters
+            self._chapter(identifier["upstream"], manga_id, item) for item in details.chapters
         ]
         chapters.sort(
             key=lambda item: self._chapter_number(item.number),
@@ -242,10 +239,7 @@ class NyoraAdapter(SourceAdapter):
     def _summary_from_manga(self, upstream: str, manga: Manga, manga_id: str) -> MangaSummary:
         if not manga.title:
             raise parse_error(self.id)
-        tags = [
-            text(item.get("name", item.get("title", item.get("id"))))
-            for item in manga.tags
-        ]
+        tags = [text(item.get("name", item.get("title", item.get("id")))) for item in manga.tags]
         return MangaSummary(
             id=manga_id,
             source=self.id,

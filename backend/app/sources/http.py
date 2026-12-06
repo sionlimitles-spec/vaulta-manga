@@ -49,18 +49,27 @@ class SourceHttpClient:
                 for attempt in range(self.settings.http_max_retries + 1):
                     await self.limiter.acquire(source_id, rate)
                     try:
-                        response = await self.client.get(
+                        request = self.client.build_request(
+                            "GET",
                             url,
                             params=params,
                             headers=headers,
                             timeout=self.settings.http_timeout_seconds,
                         )
+                        request.headers.pop("Authorization", None)
+                        request.headers.pop("Cookie", None)
+                        response = await self.client.send(request)
                         status = response.status_code
                         if (
                             not self._should_retry(status)
                             or attempt >= self.settings.http_max_retries
                         ):
-                            return self._raise_for_status(source_id, response)
+                            retry_after = (
+                                self._retry_after(response) if status == 429 else None
+                            )
+                            return self._raise_for_status(
+                                source_id, response, retry_after=retry_after
+                            )
                         delay = self._retry_delay(response, attempt)
                     except (httpx.TimeoutException, httpx.NetworkError) as exc:
                         if attempt >= self.settings.http_max_retries:
@@ -71,10 +80,9 @@ class SourceHttpClient:
                             raise SourceError(
                                 "Could not connect to upstream source", source=source_id
                             ) from exc
-                        delay = (
-                            self.settings.retry_backoff_seconds * (2.0**attempt)
-                            + random.uniform(0, 0.1)
-                        )
+                        delay = self.settings.retry_backoff_seconds * (
+                            2.0**attempt
+                        ) + random.uniform(0, 0.1)
                     await asyncio.sleep(delay)
         except TimeoutError as exc:
             raise SourceTimeout("Upstream request budget exhausted", source=source_id) from exc
@@ -114,13 +122,20 @@ class SourceHttpClient:
         return min(self.settings.max_retry_after_seconds, max(0.0, seconds))
 
     @staticmethod
-    def _raise_for_status(source_id: str, response: httpx.Response) -> httpx.Response:
+    def _raise_for_status(
+        source_id: str,
+        response: httpx.Response,
+        *,
+        retry_after: float | None = None,
+    ) -> httpx.Response:
         if response.status_code < 400:
             return response
         if response.status_code == 404:
             raise SourceNotFound("Resource was not found upstream", source=source_id)
         if response.status_code == 429:
-            raise SourceRateLimited("Upstream rate limit exceeded", source=source_id)
+            raise SourceRateLimited(
+                "Upstream rate limit exceeded", source=source_id, retry_after=retry_after
+            )
         if response.status_code >= 500:
             raise SourceError(f"Upstream returned HTTP {response.status_code}", source=source_id)
         raise SourceError(

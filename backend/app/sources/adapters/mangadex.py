@@ -40,9 +40,7 @@ class MangaDexAdapter(SourceAdapter):
     def configured(self) -> bool:
         return bool(self.base_url)
 
-    async def search(
-        self, query: str, *, lang: str, page: int, limit: int
-    ) -> SearchResult:
+    async def search(self, query: str, *, lang: str, page: int, limit: int) -> SearchResult:
         params = self._common_params(lang)
         params.extend(
             [

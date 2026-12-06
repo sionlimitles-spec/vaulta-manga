@@ -60,9 +60,7 @@ class HtmlSourceAdapter(SourceAdapter):
     def configured(self) -> bool:
         return bool(self.base_url)
 
-    async def search(
-        self, query: str, *, lang: str, page: int, limit: int
-    ) -> SearchResult:
+    async def search(self, query: str, *, lang: str, page: int, limit: int) -> SearchResult:
         config = as_dict(self.selectors.get("search"))
         path = text(config.get("page_path" if page > 1 else "path"), "/").format(page=page)
         response = await self.http.get(
@@ -75,11 +73,7 @@ class HtmlSourceAdapter(SourceAdapter):
         raw_items = soup.select(text(config.get("item")))
         items = [self._summary(item, config) for item in raw_items[:limit]]
         next_selector = text(config.get("next"))
-        has_next = (
-            bool(soup.select_one(next_selector))
-            if next_selector
-            else len(raw_items) > limit
-        )
+        has_next = bool(soup.select_one(next_selector)) if next_selector else len(raw_items) > limit
         return SearchResult(
             items=items,
             page=page,
@@ -185,9 +179,7 @@ class HtmlSourceAdapter(SourceAdapter):
             original_language="id",
         )
 
-    def _chapter(
-        self, manga_id: str, item: Tag, config: dict[str, Any], lang: str
-    ) -> Chapter:
+    def _chapter(self, manga_id: str, item: Tag, config: dict[str, Any], lang: str) -> Chapter:
         link = item.select_one(text(config.get("link")))
         href = text(link.get("href")) if link else ""
         if not href:
@@ -197,9 +189,7 @@ class HtmlSourceAdapter(SourceAdapter):
         )
         match = re.search(text(config.get("number_pattern"), r"(\d+(?:\.\d+)?)"), title)
         published_selector = text(config.get("published"))
-        published_node = (
-            item.select_one(published_selector) if published_selector else None
-        )
+        published_node = item.select_one(published_selector) if published_selector else None
         published_value = (
             published_node.get(text(config.get("published_attr"), "datetime"), "")
             if published_node
@@ -218,9 +208,7 @@ class HtmlSourceAdapter(SourceAdapter):
 
     def _identifier(self, kind: str, href: str) -> str:
         path = urlsplit(urljoin(f"{self.base_url}/", href)).path
-        return encode_opaque(
-            {"kind": kind, "path": path, "slug": normalize_indonesian_slug(path)}
-        )
+        return encode_opaque({"kind": kind, "path": path, "slug": normalize_indonesian_slug(path)})
 
     def _decode(self, value: str, expected_kind: str) -> dict[str, str]:
         try:

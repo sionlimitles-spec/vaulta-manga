@@ -33,15 +33,14 @@ async def test_exhausted_rate_limit_is_structured(source_http: SourceHttpClient)
         with pytest.raises(SourceRateLimited) as caught:
             await source_http.get("consumet", "https://upstream.test/data", rate=10)
         assert caught.value.status_code == 503
+        assert caught.value.retry_after == 0
 
 
 async def test_network_timeout_maps_to_504(settings: Settings) -> None:
     async with httpx.AsyncClient() as client:
         http = SourceHttpClient(client, TokenBucketLimiter(None), settings)
         with respx.mock(assert_all_called=True) as router:
-            router.get("https://upstream.test/data").mock(
-                side_effect=httpx.ReadTimeout("timeout")
-            )
+            router.get("https://upstream.test/data").mock(side_effect=httpx.ReadTimeout("timeout"))
             with pytest.raises(SourceTimeout):
                 await http.get("mangadex", "https://upstream.test/data", rate=5)
 
