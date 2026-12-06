@@ -78,7 +78,7 @@ class Settings(BaseSettings):
     recap_max_segments: int = Field(default=120, ge=1, le=200)
     recap_video_width: int = Field(default=1080, ge=360, le=2160)
     recap_video_height: int = Field(default=1920, ge=640, le=3840)
-    recap_sandbox_timeout_seconds: int = Field(default=3600, ge=300, le=14400)
+    recap_sandbox_timeout_seconds: int = Field(default=2700, ge=300, le=2700)
     recap_gemini_timeout_seconds: float = Field(default=120.0, gt=0, le=300)
 
     @field_validator(

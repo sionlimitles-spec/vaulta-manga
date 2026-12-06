@@ -206,9 +206,11 @@ class PostgresRecapStore:
             async with conn.cursor() as cur:
                 await cur.execute(sql, params)
                 row = await cur.fetchone()
+                # Read the description while the cursor is still open; it is
+                # reset once the pooled connection is released.
+                columns = [item.name for item in cur.description] if cur.description else []
         if row is None:
             return None
-        columns = [item.name for item in cur.description] if cur.description else []
         return dict(zip(columns, row, strict=True))
 
     async def _fetchall(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
@@ -217,9 +219,9 @@ class PostgresRecapStore:
             async with conn.cursor() as cur:
                 await cur.execute(sql, params)
                 rows = await cur.fetchall()
+                columns = [item.name for item in cur.description] if cur.description else []
         if not rows:
             return []
-        columns = [item.name for item in cur.description] if cur.description else []
         return [dict(zip(columns, row, strict=True)) for row in rows]
 
     async def _execute(self, sql: str, params: tuple[Any, ...] = ()) -> None:
