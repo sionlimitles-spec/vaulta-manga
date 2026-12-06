@@ -11,4 +11,4 @@ structlog>=24,<26
 cryptography>=43,<47
 psycopg[binary]>=3.2,<4
 psycopg-pool>=3.2,<4
-vercel-sandbox>=0.4,<1
+vercel-sandbox>=1.3,<2
