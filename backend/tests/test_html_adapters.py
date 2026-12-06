@@ -26,9 +26,14 @@ async def test_html_adapter_full_mocked_flow(
 ) -> None:
     base_url = f"https://{prefix}.test"
     adapter = factory(base_url, source_http, 10)
-    mocked_routes.get(f"{base_url}/").respond(text=fixture_text(f"{prefix}_search.html"))
+    search_url = "https://api.komiku.org/" if prefix == "komiku" else f"{base_url}/"
+    search_route = mocked_routes.get(search_url).respond(
+        text=fixture_text(f"{prefix}_search.html")
+    )
     result = await adapter.search("fixture", lang="id", page=1, limit=20)
     assert_search_contract(result)
+    if prefix == "komiku":
+        assert search_route.calls.last.request.url.params["post_type"] == "manga"
     assert result.items[0].id
     assert result.has_next is True
     identifier = decode_opaque(result.items[0].id, frozenset({"kind", "path", "slug"}))

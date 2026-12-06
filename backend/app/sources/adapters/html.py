@@ -63,11 +63,18 @@ class HtmlSourceAdapter(SourceAdapter):
     async def search(self, query: str, *, lang: str, page: int, limit: int) -> SearchResult:
         config = as_dict(self.selectors.get("search"))
         path = text(config.get("page_path" if page > 1 else "path"), "/").format(page=page)
+        endpoint = text(config.get("url"))
+        target = urljoin(f"{self.base_url}/", (endpoint or path).lstrip("/"))
+        self._assert_allowed(target)
+        params: dict[str, Any] = {text(config.get("query_param"), "s"): query}
+        params.update(
+            {str(key): str(value) for key, value in as_dict(config.get("params")).items()}
+        )
         response = await self.http.get(
             self.id,
-            urljoin(f"{self.base_url}/", path.lstrip("/")),
+            target,
             rate=self.rate,
-            params={text(config.get("query_param"), "s"): query},
+            params=params,
         )
         soup = self._soup(response.content)
         raw_items = soup.select(text(config.get("item")))
@@ -103,8 +110,14 @@ class HtmlSourceAdapter(SourceAdapter):
             raise parse_error(self.id)
         raw_chapters = soup.select(text(config.get("chapters", {}).get("item")))
         chapters = [
-            self._chapter(manga_id, item, as_dict(config.get("chapters")), lang)
+            chapter
             for item in raw_chapters
+            if (
+                chapter := self._chapter(
+                    manga_id, item, as_dict(config.get("chapters")), lang
+                )
+            )
+            is not None
         ]
         chapters.sort(
             key=lambda item: self._chapter_number(item.number),
@@ -140,10 +153,14 @@ class HtmlSourceAdapter(SourceAdapter):
         )
         soup = self._soup(response.content)
         config = as_dict(self.selectors.get("pages"))
+        skip_pattern = text(config.get("skip"))
+        skip_re = re.compile(skip_pattern) if skip_pattern else None
         pages: list[PageImage] = []
         for image in soup.select(text(config.get("images"))):
             url = self._image_url(image, config.get("attributes"))
             if not url or url.startswith("data:"):
+                continue
+            if skip_re and skip_re.search(url):
                 continue
             width = self._optional_int(image.get("width"))
             height = self._optional_int(image.get("height"))
@@ -179,11 +196,13 @@ class HtmlSourceAdapter(SourceAdapter):
             original_language="id",
         )
 
-    def _chapter(self, manga_id: str, item: Tag, config: dict[str, Any], lang: str) -> Chapter:
+    def _chapter(
+        self, manga_id: str, item: Tag, config: dict[str, Any], lang: str
+    ) -> Chapter | None:
         link = item.select_one(text(config.get("link")))
         href = text(link.get("href")) if link else ""
         if not href:
-            raise parse_error(self.id)
+            return None
         title = self._select_text(item, text(config.get("title"))) or (
             link.get_text(" ", strip=True) if link else ""
         )
@@ -205,6 +224,16 @@ class HtmlSourceAdapter(SourceAdapter):
             published_at=parse_datetime(published_value),
             page_count=None,
         )
+
+    def _assert_allowed(self, url: str) -> None:
+        target = urlsplit(url)
+        if (
+            target.scheme not in {"http", "https"}
+            or target.username
+            or target.password
+            or not target.hostname
+        ):
+            raise parse_error(self.id)
 
     def _identifier(self, kind: str, href: str) -> str:
         path = urlsplit(urljoin(f"{self.base_url}/", href)).path
