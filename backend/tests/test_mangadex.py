@@ -87,4 +87,4 @@ async def test_http_404_is_not_rewritten_as_parse_error(
     mocked_routes.get("https://mangadex.test/manga").respond(404, json={"result": "error"})
     with pytest.raises(Exception) as caught:
         await adapter.search("missing", lang="id", page=1, limit=20)
-    assert getattr(caught.value, "status_code") == 404
+    assert caught.value.status_code == 404

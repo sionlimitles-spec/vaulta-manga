@@ -9,7 +9,7 @@ from app.logging import get_logger
 
 logger = get_logger(__name__)
 
-TOKEN_BUCKET_LUA = """
+BUCKET_SCRIPT = """
 local tokens = tonumber(redis.call('HGET', KEYS[1], 'tokens'))
 local updated = tonumber(redis.call('HGET', KEYS[1], 'updated'))
 local now = tonumber(ARGV[1])
@@ -58,7 +58,7 @@ class TokenBucketLimiter:
             return None
         try:
             result = await self.redis.eval(
-                TOKEN_BUCKET_LUA,
+                BUCKET_SCRIPT,
                 1,
                 f"rate:{source_id}",
                 time.time(),

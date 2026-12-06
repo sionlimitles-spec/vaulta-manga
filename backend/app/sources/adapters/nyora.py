@@ -131,8 +131,14 @@ class NyoraAdapter(SourceAdapter):
             ),
         )
         summary = self._summary_from_details(identifier["upstream"], details, manga_id)
-        chapters = [self._chapter(identifier["upstream"], manga_id, item) for item in details.chapters]
-        chapters.sort(key=lambda item: self._chapter_number(item.number), reverse=chapter_order == "desc")
+        chapters = [
+            self._chapter(identifier["upstream"], manga_id, item)
+            for item in details.chapters
+        ]
+        chapters.sort(
+            key=lambda item: self._chapter_number(item.number),
+            reverse=chapter_order == "desc",
+        )
         start = (chapter_page - 1) * chapter_limit
         return MangaDetail(
             **summary.model_dump(),
@@ -205,7 +211,9 @@ class NyoraAdapter(SourceAdapter):
                 raise SourceNotFound("Resource was not found by Nyora", source=self.id) from exc
             if exc.status_code == 429:
                 raise SourceRateLimited("Nyora helper rate limit exceeded", source=self.id) from exc
-            raise SourceError(f"Nyora helper returned HTTP {exc.status_code}", source=self.id) from exc
+            raise SourceError(
+                f"Nyora helper returned HTTP {exc.status_code}", source=self.id
+            ) from exc
         finally:
             logger.info(
                 "outbound_request",

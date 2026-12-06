@@ -74,7 +74,12 @@ class HtmlSourceAdapter(SourceAdapter):
         soup = self._soup(response.content)
         raw_items = soup.select(text(config.get("item")))
         items = [self._summary(item, config) for item in raw_items[:limit]]
-        has_next = bool(soup.select_one(text(config.get("next")))) if config.get("next") else len(raw_items) > limit
+        next_selector = text(config.get("next"))
+        has_next = (
+            bool(soup.select_one(next_selector))
+            if next_selector
+            else len(raw_items) > limit
+        )
         return SearchResult(
             items=items,
             page=page,
@@ -107,7 +112,10 @@ class HtmlSourceAdapter(SourceAdapter):
             self._chapter(manga_id, item, as_dict(config.get("chapters")), lang)
             for item in raw_chapters
         ]
-        chapters.sort(key=lambda item: self._chapter_number(item.number), reverse=chapter_order == "desc")
+        chapters.sort(
+            key=lambda item: self._chapter_number(item.number),
+            reverse=chapter_order == "desc",
+        )
         start = (chapter_page - 1) * chapter_limit
         return MangaDetail(
             id=manga_id,
@@ -188,7 +196,10 @@ class HtmlSourceAdapter(SourceAdapter):
             link.get_text(" ", strip=True) if link else ""
         )
         match = re.search(text(config.get("number_pattern"), r"(\d+(?:\.\d+)?)"), title)
-        published_node = item.select_one(text(config.get("published"))) if config.get("published") else None
+        published_selector = text(config.get("published"))
+        published_node = (
+            item.select_one(published_selector) if published_selector else None
+        )
         published_value = (
             published_node.get(text(config.get("published_attr"), "datetime"), "")
             if published_node
@@ -236,7 +247,11 @@ class HtmlSourceAdapter(SourceAdapter):
     def _select_texts(root: BeautifulSoup | Tag, selector: str) -> list[str]:
         if not selector:
             return []
-        return [item.get_text(" ", strip=True) for item in root.select(selector) if item.get_text(" ", strip=True)]
+        return [
+            item.get_text(" ", strip=True)
+            for item in root.select(selector)
+            if item.get_text(" ", strip=True)
+        ]
 
     def _select_image(self, root: BeautifulSoup | Tag, selector: str) -> str | None:
         node = root.select_one(selector) if selector else None

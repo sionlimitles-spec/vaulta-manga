@@ -2,7 +2,6 @@ import time
 from unittest.mock import AsyncMock
 
 import pytest
-
 from redis.exceptions import RedisError
 
 from app.sources.rate_limit import TokenBucketLimiter

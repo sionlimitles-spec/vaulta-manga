@@ -76,7 +76,10 @@ class ConsumetAdapter(SourceAdapter):
     async def _search_provider(self, provider: str, query: str, page: int) -> SearchResult:
         assert self.base_url is not None
         url = f"{self.base_url}/manga/{provider}/{quote(query, safe='')}"
-        payload = self._json(await self.http.get(self.id, url, rate=self.rate, params={"page": page}))
+        response = await self.http.get(
+            self.id, url, rate=self.rate, params={"page": page}
+        )
+        payload = self._json(response)
         raw_items = as_list(payload.get("results"))
         items = [self._summary(provider, item) for item in raw_items]
         has_next = bool(payload.get("hasNextPage", False))
@@ -109,7 +112,10 @@ class ConsumetAdapter(SourceAdapter):
         summary = self._summary(provider, payload)
         raw_chapters = as_list(payload.get("chapters"))
         chapters = [self._chapter(provider, manga_id, item, lang) for item in raw_chapters]
-        chapters.sort(key=lambda item: self._chapter_number(item.number), reverse=chapter_order == "desc")
+        chapters.sort(
+            key=lambda item: self._chapter_number(item.number),
+            reverse=chapter_order == "desc",
+        )
         start = (chapter_page - 1) * chapter_limit
         page_chapters = chapters[start : start + chapter_limit]
         return MangaDetail(
@@ -134,7 +140,11 @@ class ConsumetAdapter(SourceAdapter):
                 params={"chapterId": identifier["chapter_id"]},
             )
         )
-        raw_pages = payload if isinstance(payload, list) else as_list(payload.get("pages", payload.get("results")))
+        raw_pages = (
+            payload
+            if isinstance(payload, list)
+            else as_list(payload.get("pages", payload.get("results")))
+        )
         pages: list[PageImage] = []
         for index, raw in enumerate(raw_pages):
             item = as_dict(raw)
@@ -164,7 +174,10 @@ class ConsumetAdapter(SourceAdapter):
         if not manga_id:
             raise parse_error(self.id)
         title_value = item.get("title")
-        title = text(title_value.get("english", title_value.get("romaji"))) if isinstance(title_value, dict) else text(title_value)
+        if isinstance(title_value, dict):
+            title = text(title_value.get("english", title_value.get("romaji")))
+        else:
+            title = text(title_value)
         return MangaSummary(
             id=encode_opaque({"provider": provider, "manga_id": manga_id}),
             source=self.id,

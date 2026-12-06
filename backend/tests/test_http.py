@@ -1,12 +1,12 @@
-from email.utils import format_datetime
 from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 
 import httpx
 import pytest
 import respx
 
 from app.config import Settings
-from app.sources.exceptions import SourceError, SourceRateLimited, SourceTimeout
+from app.sources.exceptions import SourceRateLimited, SourceTimeout
 from app.sources.http import SourceHttpClient
 from app.sources.rate_limit import TokenBucketLimiter
 
