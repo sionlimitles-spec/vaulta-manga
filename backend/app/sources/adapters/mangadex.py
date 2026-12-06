@@ -41,7 +41,7 @@ class MangaDexAdapter(SourceAdapter):
         return bool(self.base_url)
 
     async def search(self, query: str, *, lang: str, page: int, limit: int) -> SearchResult:
-        params = self._common_params(lang)
+        params = self._search_params(lang)
         params.extend(
             [
                 ("title", query),
@@ -162,6 +162,15 @@ class MangaDexAdapter(SourceAdapter):
         if response.text.strip() != "pong":
             raise parse_error(self.id)
         return SourceHealth(status="healthy", checked_at=started)
+
+    def _search_params(self, lang: str) -> list[tuple[str, Any]]:
+        return [
+            ("availableTranslatedLanguage[]", lang),
+            ("contentRating[]", "safe"),
+            ("contentRating[]", "suggestive"),
+            ("includes[]", "cover_art"),
+            ("includes[]", "author"),
+        ]
 
     def _common_params(self, lang: str) -> list[tuple[str, Any]]:
         return [
