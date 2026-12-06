@@ -1,0 +1,19 @@
+{
+  "result": "ok",
+  "data": [
+    {
+      "id": "22222222-2222-2222-2222-222222222222",
+      "type": "chapter",
+      "attributes": {
+        "chapter": "1.5",
+        "title": "Awal",
+        "translatedLanguage": "id",
+        "publishAt": "2024-01-02T03:04:05+00:00",
+        "pages": 12
+      }
+    }
+  ],
+  "limit": 100,
+  "offset": 0,
+  "total": 1
+}

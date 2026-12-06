@@ -1,0 +1,30 @@
+search:
+  path: "/"
+  page_path: "/page/{page}/"
+  query_param: "s"
+  item: ".bs .bsx, .listupd .bsx, article"
+  link: "a"
+  title: ".tt, .ntitle, h2, h3"
+  cover: "img"
+  status: ".status, .epx"
+  tags: ".genxed a"
+  description: ".excerpt, .entry-content"
+  next: "a.next.page-numbers, .pagination .next, a.next"
+detail:
+  title: "h1.entry-title, h1"
+  alt_titles: ".alternative, .wd-full"
+  cover: ".thumb img, .bigcover img"
+  status: ".status, .imptdt:-soup-contains('Status') i, .spe span:-soup-contains('Status')"
+  tags: ".mgen a, .genxed a"
+  description: ".entry-content, .desc, #sinopsis"
+  authors: ".author, .spe span:-soup-contains('Author')"
+  chapters:
+    item: "#chapter_list li, .eplister li, .chapter-list li"
+    link: "a"
+    title: ".chapternum, .lch a, a"
+    number_pattern: "(\\d+(?:\\.\\d+)?)"
+    published: ".chapterdate, time"
+    published_attr: "datetime"
+pages:
+  images: "#readerarea img, .reading-content img"
+  attributes: ["data-src", "data-lazy-src", "src"]

@@ -1,0 +1,30 @@
+search:
+  path: "/"
+  page_path: "/page/{page}/"
+  query_param: "s"
+  item: "div.bge, div.bs, article"
+  link: "a"
+  title: ".kan h3, .tt, h2, h3"
+  cover: "img"
+  status: ".status, .epx"
+  tags: ".tpe1_inf a, .genxed a"
+  description: ".desc, .excerpt"
+  next: "a.next.page-numbers, .pagination .next, a.next"
+detail:
+  title: "h1#Judul, h1.entry-title, h1"
+  alt_titles: ".alternative, .alt"
+  cover: ".ims img, .thumb img"
+  status: ".status, table.inftable tr:last-child td:last-child"
+  tags: ".genre li a, .genxed a, .mgen a"
+  description: "p#Sinopsis, .desc, .entry-content"
+  authors: ".author, table.inftable tr:first-child td:last-child"
+  chapters:
+    item: "#Daftar_Chapter tr, .eplister li"
+    link: "td.judulseries a, .eph-num a, a"
+    title: "td.judulseries a, .eph-num .chapternum, a"
+    number_pattern: "(\\d+(?:\\.\\d+)?)"
+    published: "td.tanggalseries, .chapterdate"
+    published_attr: "datetime"
+pages:
+  images: "#Baca_Komik img, #readerarea img"
+  attributes: ["data-src", "data-lazy-src", "src"]

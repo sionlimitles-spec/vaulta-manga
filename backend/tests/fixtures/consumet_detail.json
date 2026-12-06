@@ -1,0 +1,13 @@
+{
+  "id": "manga/one-piece",
+  "title": "One Piece",
+  "image": "https://images.consumet.test/cover.jpg",
+  "genres": ["Action"],
+  "status": "Ongoing",
+  "description": "Mocked Consumet detail",
+  "authors": ["Fixture Author"],
+  "chapters": [
+    {"id": "chapter/2", "title": "Chapter 2", "chapter": "2"},
+    {"id": "chapter/1", "title": "Chapter 1", "chapter": "1"}
+  ]
+}

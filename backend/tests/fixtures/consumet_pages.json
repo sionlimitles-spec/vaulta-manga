@@ -1,0 +1,15 @@
+[
+  {
+    "page": 1,
+    "img": "https://images.consumet.test/001.jpg",
+    "width": 800,
+    "height": 1200,
+    "headerForImage": {
+      "Referer": "https://consumet.test/",
+      "User-Agent": "FixtureAgent",
+      "Authorization": "secret-token",
+      "Cookie": "secret-cookie"
+    }
+  },
+  {"page": 2, "img": "https://images.consumet.test/002.jpg"}
+]

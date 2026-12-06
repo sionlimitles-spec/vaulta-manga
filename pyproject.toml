@@ -1,0 +1,6 @@
+[tool.vercel]
+entrypoint = "main:app"
+
+[tool.vercel.fastapi.static]
+cdn = true
+exclude = true

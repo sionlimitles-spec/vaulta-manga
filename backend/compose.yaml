@@ -1,0 +1,27 @@
+services:
+  redis:
+    image: redis:7.4.1-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  consumet:
+    image: riimuru/consumet-api@sha256:d63b217dca2340d2f7be4fc39ddccc738f856fbeabf7c479640509d02a76eef2
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - redis
+
+volumes:
+  redis-data:

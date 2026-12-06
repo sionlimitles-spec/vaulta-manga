@@ -1,0 +1,14 @@
+{
+  "currentPage": 1,
+  "hasNextPage": true,
+  "results": [
+    {
+      "id": "manga/one-piece",
+      "title": "One Piece",
+      "image": "https://images.consumet.test/cover.jpg",
+      "genres": ["Action", "Adventure"],
+      "status": "Ongoing",
+      "description": "Mocked Consumet result"
+    }
+  ]
+}

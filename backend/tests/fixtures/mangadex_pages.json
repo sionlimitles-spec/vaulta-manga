@@ -1,0 +1,9 @@
+{
+  "result": "ok",
+  "baseUrl": "https://images.mangadex.test",
+  "chapter": {
+    "hash": "hash123",
+    "data": ["001.jpg", "002.jpg"],
+    "dataSaver": ["001-small.jpg", "002-small.jpg"]
+  }
+}
