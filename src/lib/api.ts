@@ -118,6 +118,18 @@ export function getChapterPages(
   )
 }
 
+export function chapterImageUrl(
+  source: string,
+  chapterId: string,
+  index: number,
+  lang: string | null,
+) {
+  const params = new URLSearchParams()
+  if (lang === 'id' || lang === 'en') params.set('lang', lang)
+  const query = params.toString()
+  return `${API_BASE}/sources/${encodeURIComponent(source)}/chapters/${encodeURIComponent(chapterId)}/pages/${index}/image${query ? `?${query}` : ''}`
+}
+
 export function mangaPath(source: string, mangaId: string, lang: Language) {
   return `/manga/${encodeURIComponent(source)}/${encodeURIComponent(mangaId)}?lang=${lang}`
 }

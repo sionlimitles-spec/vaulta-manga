@@ -6,18 +6,29 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ErrorState } from '../components/States'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useDelayedVisibility, useRequest } from '../hooks/useRequest'
-import { getChapterPages, mangaPath } from '../lib/api'
+import { getChapterPages, chapterImageUrl, mangaPath } from '../lib/api'
 import { decodeRouteParam } from '../lib/format'
 import { sourceName } from '../lib/sources'
 import type { PageImage } from '../types/api'
 
-function ReaderImage({ page, mangaTitle }: { page: PageImage; mangaTitle: string }) {
+interface ReaderImageProps {
+  page: PageImage
+  mangaTitle: string
+  source: string
+  chapterId: string
+  lang: string | null
+}
+
+function ReaderImage({ page, mangaTitle, source, chapterId, lang }: ReaderImageProps) {
+  const [attempt, setAttempt] = useState(0)
+  const [viaProxy, setViaProxy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [revision, setRevision] = useState(0)
   const width = page.width ?? 800
   const height = page.height ?? 1200
   const separator = page.url.includes('?') ? '&' : '?'
-  const url = revision ? `${page.url}${separator}vaulta_retry=${revision}` : page.url
+  const directUrl = attempt ? `${page.url}${separator}vaulta_retry=${attempt}` : page.url
+  const proxyUrl = chapterImageUrl(source, chapterId, page.index, lang)
+  const url = viaProxy ? `${proxyUrl}${attempt ? `&vaulta_retry=${attempt}` : ''}` : directUrl
 
   if (failed) {
     return (
@@ -25,7 +36,7 @@ function ReaderImage({ page, mangaTitle }: { page: PageImage; mangaTitle: string
         <ImageBroken size={36} weight="duotone" aria-hidden="true" />
         <p>Halaman {page.index + 1} tidak dapat ditampilkan.</p>
         <div>
-          <button className="button button-secondary" type="button" onClick={() => { setFailed(false); setRevision((value) => value + 1) }}>
+          <button className="button button-secondary" type="button" onClick={() => { setFailed(false); setViaProxy(false); setAttempt((value) => value + 1) }}>
             Muat ulang halaman
           </button>
           <a className="text-link" href={page.url} target="_blank" rel="noreferrer">
@@ -46,7 +57,13 @@ function ReaderImage({ page, mangaTitle }: { page: PageImage; mangaTitle: string
       height={height}
       loading={page.index === 0 ? 'eager' : 'lazy'}
       fetchPriority={page.index === 0 ? 'high' : 'auto'}
-      onError={() => setFailed(true)}
+      onError={() => {
+        if (!viaProxy) {
+          setViaProxy(true)
+          return
+        }
+        setFailed(true)
+      }}
     />
   )
 }
@@ -103,7 +120,14 @@ export function ReaderPage() {
       {state.status === 'success' && state.data.data.length > 0 ? (
         <div className="reader-images" aria-label={`Halaman ${label}`}>
           {state.data.data.map((page) => (
-            <ReaderImage key={`${page.index}:${page.url}`} page={page} mangaTitle={mangaTitle} />
+            <ReaderImage
+              key={`${page.index}:${page.url}`}
+              page={page}
+              mangaTitle={mangaTitle}
+              source={source}
+              chapterId={chapterId}
+              lang={lang}
+            />
           ))}
           <p className="reader-end">Akhir {label.toLowerCase()}</p>
           <Link className="button button-secondary" to={mangaId ? mangaPath(source, mangaId, lang === 'en' ? 'en' : 'id') : '/'}>
