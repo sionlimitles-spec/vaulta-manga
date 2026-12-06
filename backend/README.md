@@ -408,7 +408,7 @@ content-type: application/problem+json
 
 ## Konfigurasi Vercel dan external services
 
-Project Vercel memakai root repository. Entrypoint fungsi ada di `api/index.py`, yang mengimpor `main.app`. Root `main.py` menambahkan `backend` ke `sys.path`, memuat aplikasi FastAPI, dan menyajikan hasil build Vite dari `dist`. `requirements.txt` di root mengarah ke `backend/requirements.txt`.
+Project Vercel memakai root repository dan preset FastAPI. `pyproject.toml` menunjuk `entrypoint = "main:app"`. Root `main.py` menambahkan `backend` ke `sys.path`, memuat aplikasi FastAPI, dan menyajikan hasil build Vite dari `dist` melalui `app.frontend`. Dependensi Python untuk Vercel ada di `requirements.txt` root; salinan backend tetap tersedia di `backend/requirements.txt`.
 
 Gunakan external services yang dapat diakses melalui HTTPS atau TLS:
 
@@ -436,8 +436,8 @@ Setiap invocation dapat membuat HTTP client dan registry baru melalui lifespan. 
 
 ```bash
 .venv/bin/python -m pytest
-.venv/bin/ruff check app tests
-.venv/bin/python -m mypy app
+.venv/bin/ruff check app api tests
+.venv/bin/python -m mypy app api
 ```
 
 `pytest-socket` memblokir network socket. Unix socket lokal diizinkan karena diperlukan event loop asyncio, bukan untuk mengakses sumber live. Semua response upstream berasal dari fixture atau mock.

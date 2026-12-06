@@ -64,9 +64,7 @@ class SourceHttpClient:
                             not self._should_retry(status)
                             or attempt >= self.settings.http_max_retries
                         ):
-                            retry_after = (
-                                self._retry_after(response) if status == 429 else None
-                            )
+                            retry_after = self._retry_after(response) if status == 429 else None
                             return self._raise_for_status(
                                 source_id, response, retry_after=retry_after
                             )

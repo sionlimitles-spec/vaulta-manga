@@ -234,9 +234,7 @@ async def test_inbound_log_contains_required_fields_without_query(
 
 
 class CrashAdapter(StubAdapter):
-    async def search(
-        self, query: str, *, lang: str, page: int, limit: int
-    ):  # type: ignore[no-untyped-def]
+    async def search(self, query: str, *, lang: str, page: int, limit: int):  # type: ignore[no-untyped-def]
         raise RuntimeError("sensitive implementation detail")
 
 

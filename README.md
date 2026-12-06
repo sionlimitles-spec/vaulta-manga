@@ -52,7 +52,7 @@ Semua unit test memakai mock. Tidak ada live API request dalam test. Browser tes
 
 ## Deployment Vercel
 
-Aplikasi root `main.py` mengekspor FastAPI dan memanggil `app.frontend("/", directory="dist")`. Vercel memakai `api/index.py` sebagai entrypoint fungsi, yang mengimpor `main.app`. Vercel membangun Vite lalu menyajikan frontend dan API melalui satu proyek.
+Aplikasi root `main.py` mengekspor FastAPI dan memanggil `app.frontend("/", directory="dist")`. Vercel mendeteksi preset FastAPI dari `pyproject.toml` (`entrypoint = "main:app"`), membangun Vite, lalu menyajikan frontend dan API melalui satu proyek.
 
 Konfigurasi wajib untuk fungsi penuh:
 
