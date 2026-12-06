@@ -408,7 +408,7 @@ content-type: application/problem+json
 
 ## Konfigurasi Vercel dan external services
 
-Direktori `backend/api/index.py` mengekspor ASGI `app`. Untuk deployment nanti, pilih `backend` sebagai root project agar Vercel menemukan entrypoint tersebut dan `requirements.txt`. Tidak ada perubahan pada root frontend yang diperlukan oleh backend ini.
+Project Vercel memakai root repository. Entrypoint fungsi ada di `api/index.py`, yang mengimpor `main.app`. Root `main.py` menambahkan `backend` ke `sys.path`, memuat aplikasi FastAPI, dan menyajikan hasil build Vite dari `dist`. `requirements.txt` di root mengarah ke `backend/requirements.txt`.
 
 Gunakan external services yang dapat diakses melalui HTTPS atau TLS:
 
